@@ -108,3 +108,28 @@ def test_mixed_out_conserves_mass_momentum_energy() -> None:
     # mixing is irreversible: mixed-out p0 below the mass-averaged p0
     _, p0_i = flow.stagnation(s.T, s.p, s.V)
     assert mix.p0 < float(np.sum(s.mdot * p0_i) / s.mdot.sum())
+
+
+def test_static_temperature_from_total_enthalpy_pressure_and_mass_flux() -> None:
+    gas = air()
+    flow = CompressibleFlow(gas)
+    T, p, G = np.array([700.0, 900.0]), np.array([9e5, 8e5]), np.array([250.0, 400.0])
+    V = G * gas.R * T / p
+    h0 = gas.h(T) + 0.5 * V**2
+    np.testing.assert_allclose(
+        flow.static_T_from_h0(h0, p, G, T_guess=np.full(2, 500.0)), T, rtol=1e-12
+    )
+
+
+def test_sonic_temperature_and_warm_start_give_the_same_state() -> None:
+    flow = CompressibleFlow(air())
+    T0, p0, G = np.full(3, 600.0), np.full(3, 1e6), np.array([300.0, 360.0, 420.0])
+    cold = flow.static_from_mass_flux(T0, p0, G)
+    T_star = flow.sonic_temperature(T0)
+    warm = flow.static_from_mass_flux(T0, p0, G, T_star=T_star, T_guess=cold.T + 0.5)
+    # both converge to xtol = 1e-12 in T; p moves by about c_p/R times that
+    np.testing.assert_allclose(warm.T, cold.T, rtol=1e-11)
+    np.testing.assert_allclose(warm.p, cold.p, rtol=1e-10)
+    # T* is where the isentropic flow is sonic
+    _, V = flow._isentropic_from(T0, p0, T_star)
+    np.testing.assert_allclose(flow.mach(T_star, V), 1.0, rtol=1e-10)

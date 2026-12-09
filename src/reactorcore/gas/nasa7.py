@@ -56,6 +56,8 @@ class Nasa7Polynomial:
         self.T_mid = float(T_mid)
         if self.low.shape != (7,) or self.high.shape != (7,):
             raise ValueError("NASA-7 needs 7 coefficients per range")
+        self._low_floats = tuple(float(v) for v in self.low)
+        self._high_floats = tuple(float(v) for v in self.high)
 
     @classmethod
     def weighted_sum(cls, polys: list[Nasa7Polynomial], weights: list[float]) -> Nasa7Polynomial:
@@ -66,8 +68,13 @@ class Nasa7Polynomial:
         high = sum((w * p.high for p, w in zip(polys, weights, strict=True)), np.zeros(7))
         return cls(low, high, polys[0].T_mid)
 
-    def _coeffs(self, T: FloatArray) -> FloatArray:
-        """Coefficients for each temperature: shape (7, *T.shape)."""
+    def _coeffs(self, T: FloatArray) -> FloatArray | tuple[float, ...]:
+        """Coefficients for each temperature: shape (7, *T.shape), or one set of 7 floats when
+        every T lies in the same range (the common case, and much cheaper to evaluate)."""
+        if T.size and float(np.max(T)) < self.T_mid:
+            return self._low_floats
+        if T.size and float(np.min(T)) >= self.T_mid:
+            return self._high_floats
         T_b = T[np.newaxis, ...]
         lo = self.low.reshape((7,) + (1,) * T.ndim)
         hi = self.high.reshape((7,) + (1,) * T.ndim)

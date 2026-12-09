@@ -25,9 +25,10 @@ All channels are integrated together in one call, so the state vector has length
 
 from __future__ import annotations
 
+import dataclasses
 import itertools
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 import numpy as np
@@ -56,10 +57,15 @@ class AxialHeating:
     The cumulative heat Q(z) = ∫q' dz is integrated exactly (piecewise quadratic), so the total
     delivered to each channel is exactly ``total_per_channel``.
 
+    A step in q' (where the fuel starts or ends) is given by repeating a node: the first value
+    applies on the left, the second on the right. *At* the step, :meth:`q_at` returns the side with
+    the larger magnitude (the fuelled side), so profiles report fuel-side values at the fuel ends.
+
     Parameters
     ----------
     z : ndarray, shape (n_z,)
-        Node positions along the channel [m], increasing, from the channel entrance.
+        Node positions along the channel [m], from the channel entrance. Non-decreasing; an interior
+        node may appear twice (a step), the end nodes only once.
     q_lin : ndarray, shape (n_channels, n_z)
         Linear power per channel at the nodes [W/m].
     """
@@ -67,8 +73,11 @@ class AxialHeating:
     def __init__(self, z: npt.ArrayLike, q_lin: npt.ArrayLike) -> None:
         self.z = np.asarray(z, dtype=np.float64)
         self.q = np.atleast_2d(np.asarray(q_lin, dtype=np.float64))
-        if self.q.shape[1] != self.z.size or np.any(np.diff(self.z) <= 0):
-            raise ValueError("AxialHeating: q_lin must be (n_channels, n_z) on increasing z")
+        dz = np.diff(self.z)
+        if self.q.shape[1] != self.z.size or self.z.size < 2:
+            raise ValueError("AxialHeating: q_lin must have shape (n_channels, n_z), n_z >= 2")
+        if np.any(dz < 0) or np.any((dz[:-1] == 0) & (dz[1:] == 0)) or dz[0] == 0 or dz[-1] == 0:
+            raise ValueError("AxialHeating: z must increase, with single repeats only inside")
         self.Q_cum = cumulative_trapezoid(self.q, self.z, axis=1, initial=0.0)
 
     @property
@@ -85,8 +94,14 @@ class AxialHeating:
         unheated = np.all(self.q == 0.0, axis=0)
         starts = np.flatnonzero(unheated[:-1] & ~unheated[1:])  # last unheated node before heating
         ends = np.flatnonzero(~unheated[:-1] & unheated[1:]) + 1  # first unheated node after
-        inner = self.z[np.concatenate([starts, ends])]
+        steps = np.flatnonzero(np.diff(self.z) == 0)  # repeated nodes
+        inner = self.z[np.concatenate([starts, ends, steps])]
         return np.unique(np.concatenate([[self.z[0]], inner, [self.z[-1]]]))
+
+    @property
+    def nodes(self) -> FloatArray:
+        """Distinct node positions [m] (a repeated step node appears once)."""
+        return np.unique(self.z)
 
     @property
     def length(self) -> float:
@@ -105,8 +120,14 @@ class AxialHeating:
 
     def q_at(self, z: npt.ArrayLike) -> FloatArray:
         """q'(z) for every channel: shape (n_channels, *z.shape) [W/m]."""
-        k, s, _ = self._locate(np.asarray(z, dtype=np.float64))
-        return np.asarray(self.q[:, k] + s * (self.q[:, k + 1] - self.q[:, k]), dtype=np.float64)
+        z_a = np.asarray(z, dtype=np.float64)
+        k, s, _ = self._locate(z_a)
+        q = self.q[:, k] + s * (self.q[:, k + 1] - self.q[:, k])
+        # At a repeated node, _locate picks the right-hand side; take the left if it is larger.
+        at_step = (k >= 1) & (z_a == self.z[k]) & (self.z[k - 1] == self.z[k])
+        left = self.q[:, np.maximum(k - 1, 0)]
+        q = np.where(at_step & (np.abs(left) > np.abs(q)), left, q)
+        return np.asarray(q, dtype=np.float64)
 
     def Q_at(self, z: npt.ArrayLike) -> FloatArray:
         """Q(z) = ∫_z0^z q' dz for every channel: shape (n_channels, *z.shape) [W]."""
@@ -210,6 +231,11 @@ class ChannelSolution:
     choked : ndarray of bool (n_channels,)
     z_choke : ndarray (n_channels,)
         Choke position [m], NaN if not choked.
+    n_rhs_evaluations : int
+        Right-hand-side evaluations used (a cost measure).
+    z_steps : ndarray
+        Integration step positions [m]; reusable as a fixed grid in
+        :meth:`ChannelFlowSolver.solve_on_grid`.
     """
 
     z: FloatArray
@@ -234,6 +260,7 @@ class ChannelSolution:
     choked: BoolArray
     z_choke: FloatArray
     n_rhs_evaluations: int = 0
+    z_steps: FloatArray = field(default_factory=lambda: np.empty(0))
 
 
 class ChannelFlowSolver:
@@ -281,21 +308,6 @@ class ChannelFlowSolver:
         self.max_step = max_step
 
     # --- local algebra --------------------------------------------------------------------
-    def _static_T(
-        self, h0: FloatArray, p: FloatArray, G: FloatArray, T_guess: FloatArray
-    ) -> FloatArray:
-        """Solve h(T) + ½(G R T/p)² = h0 for T on the subsonic branch (Newton from T_guess)."""
-        R = self.gas.R
-        c = (G * R / p) ** 2
-        T = T_guess
-        for _ in range(30):
-            f = self.gas.h(T) + 0.5 * c * T**2 - h0
-            dT = f / (self.gas.cp(T) + c * T)
-            T = T - dT
-            if np.all(np.abs(dT) <= 1e-13 * T + 1e-12):
-                break
-        return np.asarray(T, dtype=np.float64)
-
     def _local(
         self, z: float | FloatArray, p: FloatArray, ctx: dict[str, Any]
     ) -> dict[str, FloatArray]:
@@ -308,7 +320,7 @@ class ChannelFlowSolver:
         Q = heat.Q_at(z)
         q_lin = heat.q_at(z)
         h0 = ctx["h0_in"].reshape(G.shape) + Q / mdot
-        T = self._static_T(
+        T = self.flow.static_T_from_h0(
             h0,
             p,
             G,
@@ -359,10 +371,36 @@ class ChannelFlowSolver:
         }
 
     # --- integration ----------------------------------------------------------------------
+    def _context(self, inlet: ChannelInlet, heating: AxialHeating) -> dict[str, Any]:
+        if heating.n_channels != inlet.G.size:
+            raise ValueError("heating and inlet have different channel counts")
+        V_in = inlet.G * self.gas.R * inlet.T / inlet.p
+        return {
+            "heating": heating,
+            "inlet": inlet,
+            "T_guess": inlet.T.astype(np.float64),
+            "h0_in": self.gas.h(inlet.T) + 0.5 * V_in**2,
+            "n_rhs": 0,
+        }
+
+    def _rhs(
+        self, z: float, y: FloatArray, ctx: dict[str, Any], z_a: float, z_b: float
+    ) -> tuple[FloatArray, FloatArray]:
+        """dy/dz for y = p/p_in, and M², with z moved just inside [z_a, z_b].
+
+        Moving z inside the interval means a step in q' at either end is not seen from the wrong
+        side.
+        """
+        nudge = 1e-12 * (z_b - z_a)
+        ctx["n_rhs"] += 1
+        p_in = ctx["inlet"].p
+        loc = self._local(min(max(z, z_a + nudge), z_b - nudge), y * p_in, ctx)
+        return np.asarray(y * loc["dlnp"], dtype=np.float64), loc["M2"]
+
     def solve(
         self, inlet: ChannelInlet, heating: AxialHeating, z_out: npt.ArrayLike | None = None
     ) -> ChannelSolution:
-        """Integrate every channel from the entrance to the end of ``heating.z``.
+        """Integrate every channel with adaptive steps (``solve_ivp``).
 
         Parameters
         ----------
@@ -372,66 +410,156 @@ class ChannelFlowSolver:
             Heat input per channel. Its node range defines the channel length.
         z_out : array_like, optional
             Output positions. Default: the heating nodes.
+
+        The accepted step positions are returned in ``ChannelSolution.z_steps``, for reuse with
+        :meth:`solve_on_grid`.
         """
-        if heating.n_channels != inlet.G.size:
-            raise ValueError("heating and inlet have different channel counts")
-        z_out_a = heating.z if z_out is None else np.asarray(z_out, dtype=np.float64)
+        ctx = self._context(inlet, heating)
+        z_out_a = heating.nodes if z_out is None else np.asarray(z_out, dtype=np.float64)
         p_in = inlet.p.astype(np.float64)
-        V_in = inlet.G * self.gas.R * inlet.T / inlet.p
-        ctx: dict[str, Any] = {
-            "heating": heating,
-            "inlet": inlet,
-            "T_guess": inlet.T.astype(np.float64),
-            "h0_in": self.gas.h(inlet.T) + 0.5 * V_in**2,
-            "n_rhs": 0,
-        }
         M_choke2 = self.mach_choke**2
-
-        def rhs(z: float, y: FloatArray) -> FloatArray:
-            ctx["n_rhs"] += 1
-            loc = self._local(z, y * p_in, ctx)
-            return np.asarray(y * loc["dlnp"], dtype=np.float64)
-
-        def choke_event(z: float, y: FloatArray) -> float:
-            loc = self._local(z, y * p_in, ctx)
-            return float(np.max(loc["M2"]) - M_choke2)
-
-        choke_event.terminal = True  # type: ignore[attr-defined]
-        choke_event.direction = 1  # type: ignore[attr-defined]
-
-        n_ch, n_z = p_in.size, z_out_a.size
-        p = np.full((n_ch, n_z), np.nan)
+        n_ch = p_in.size
+        p = np.full((n_ch, z_out_a.size), np.nan)
         choked = np.zeros(n_ch, dtype=bool)
         z_choke = np.full(n_ch, np.nan)
+        steps: list[FloatArray] = []
         y0 = np.ones_like(p_in)
         breaks = heating.breakpoints
-        for z_a, z_b in itertools.pairwise(breaks):
-            is_last = z_b == breaks[-1]
-            in_seg = (z_out_a >= z_a) & ((z_out_a < z_b) | (is_last & (z_out_a <= z_b)))
-            # Always evaluate at the segment end too, to hand the state to the next segment.
-            t_eval = np.unique(np.concatenate([z_out_a[in_seg], [z_b]]))
+        for z_a, z_b in itertools.pairwise(breaks.tolist()):
+
+            def rhs(z: float, y: FloatArray, z_a: float = z_a, z_b: float = z_b) -> FloatArray:
+                return self._rhs(z, y, ctx, z_a, z_b)[0]
+
+            def choke_event(z: float, y: FloatArray, z_a: float = z_a, z_b: float = z_b) -> float:
+                return float(np.max(self._rhs(z, y, ctx, z_a, z_b)[1]) - M_choke2)
+
+            choke_event.terminal = True  # type: ignore[attr-defined]
+            choke_event.direction = 1  # type: ignore[attr-defined]
             sol = solve_ivp(
                 rhs,
-                (float(z_a), float(z_b)),
+                (z_a, z_b),
                 y0,
                 method=self.method,
-                t_eval=t_eval,
+                dense_output=True,
                 events=choke_event,
                 rtol=self.rtol,
                 atol=self.atol,
                 max_step=min(self.max_step, (z_b - z_a) / self.MIN_STEPS_PER_SEGMENT),
             )
-            reached = np.isin(z_out_a, sol.t) & in_seg
-            p[:, reached] = sol.y[:, np.isin(sol.t, z_out_a[reached])] * p_in[:, None]
+            steps.append(sol.t)
+            z_reached = float(sol.t[-1])
+            is_last = z_b == breaks[-1]
+            in_seg = (z_out_a >= z_a) & ((z_out_a < z_b) | (is_last & (z_out_a <= z_b)))
+            reached = in_seg & (z_out_a <= z_reached)
+            if np.any(reached):
+                p[:, reached] = sol.sol(z_out_a[reached]) * p_in[:, None]
             if sol.status == 1 and sol.t_events[0].size:
                 z_c = float(sol.t_events[0][0])
-                loc_c = self._local(z_c, sol.y_events[0][0] * p_in, ctx)
-                which = loc_c["M2"] >= M_choke2 * (1.0 - 1e-9)
+                _, M2 = self._rhs(z_c, sol.y_events[0][0], ctx, z_a, z_b)
+                which = M_choke2 * (1.0 - 1e-9) <= M2
                 choked[which] = True
                 z_choke[which] = z_c
                 break
             y0 = sol.y[:, -1]
-        return self._profiles(z_out_a, p, inlet, ctx, choked, z_choke)
+        result = self._profiles(z_out_a, p, inlet, ctx, choked, z_choke)
+        return dataclasses.replace(result, z_steps=np.unique(np.concatenate(steps)))
+
+    # Dormand–Prince 5(4) tableau; the 5th-order solution is used (as in RK45).
+    _DP_C = (0.0, 1 / 5, 3 / 10, 4 / 5, 8 / 9, 1.0)
+    _DP_A = (
+        (),
+        (1 / 5,),
+        (3 / 40, 9 / 40),
+        (44 / 45, -56 / 15, 32 / 9),
+        (19372 / 6561, -25360 / 2187, 64448 / 6561, -212 / 729),
+        (9017 / 3168, -355 / 33, 46732 / 5247, 49 / 176, -5103 / 18656),
+    )
+    _DP_B = (35 / 384, 0.0, 500 / 1113, 125 / 192, -2187 / 6784, 11 / 84)
+
+    def solve_on_grid(
+        self,
+        inlet: ChannelInlet,
+        heating: AxialHeating,
+        grid: npt.ArrayLike,
+        z_out: npt.ArrayLike | None = None,
+    ) -> ChannelSolution:
+        """Integrate with fixed Dormand–Prince steps on a given grid (e.g. an adaptive solve's
+        ``z_steps``).
+
+        With the step sequence fixed, the result is a smooth function of the inputs, so finite
+        differences and Newton iterations on it are not disturbed by step-size changes. The grid
+        is merged with the heating breakpoints. Outputs between grid nodes come from cubic Hermite
+        interpolation of p and dp/dz (error O(h⁴), like the integration); outputs at grid nodes,
+        including the channel exit, are the integrated values themselves.
+        """
+        ctx = self._context(inlet, heating)
+        z_out_a = heating.nodes if z_out is None else np.asarray(z_out, dtype=np.float64)
+        z0, z1 = float(heating.z[0]), float(heating.z[-1])
+        nodes = np.unique(np.concatenate([np.asarray(grid, dtype=np.float64), heating.breakpoints]))
+        nodes = nodes[(nodes >= z0) & (nodes <= z1)]
+        n_ch = inlet.p.size
+        M_choke2 = self.mach_choke**2
+        y_nodes = np.full((n_ch, nodes.size), np.nan)
+        slope_right = np.full((n_ch, nodes.size), np.nan)  # dy/dz at the start of each interval
+        slope_left = np.full((n_ch, nodes.size), np.nan)  # dy/dz at the end of each interval
+        y = np.ones(n_ch)
+        y_nodes[:, 0] = y
+        choked = np.zeros(n_ch, dtype=bool)
+        z_choke = np.full(n_ch, np.nan)
+        # Where q' is continuous, the end-of-step derivative is the next first stage (FSAL).
+        q_steps_at = np.isin(nodes, heating.breakpoints)
+        f0, M2_0 = self._rhs(nodes[0], y, ctx, nodes[0], nodes[1])
+        for i in range(nodes.size - 1):
+            z_a, z_b = float(nodes[i]), float(nodes[i + 1])
+            h = z_b - z_a
+            if i > 0 and q_steps_at[i]:  # evaluate from the right-hand side of a breakpoint
+                f0, M2_0 = self._rhs(z_a, y, ctx, z_a, z_b)
+            k = [f0]
+            M2_max = M2_0.copy()
+            for c, a in zip(self._DP_C[1:], self._DP_A[1:], strict=True):
+                y_stage = y + h * sum(a_j * k_j for a_j, k_j in zip(a, k, strict=True))
+                f, M2 = self._rhs(z_a + c * h, y_stage, ctx, z_a, z_b)
+                k.append(f)
+                M2_max = np.maximum(M2_max, np.where(np.isfinite(M2), M2, np.inf))
+            y_new = y + h * sum(b * k_j for b, k_j in zip(self._DP_B, k, strict=True))
+            f_end, M2_end = self._rhs(z_b, y_new, ctx, z_a, z_b)
+            over = (M2_max >= M_choke2) | ~np.isfinite(M2_end) | (M2_end >= M_choke2)
+            if np.any(over):
+                # Choked inside this step: locate it by linear interpolation of M² from z_a.
+                M2_b = np.where(np.isfinite(M2_end), np.maximum(M2_end, M2_max), np.inf)
+                frac = np.clip((M_choke2 - M2_0) / np.maximum(M2_b - M2_0, 1e-300), 0.0, 1.0)
+                choked[over] = True
+                z_choke[over] = z_a + frac[over] * h
+                break
+            slope_right[:, i] = f0
+            slope_left[:, i + 1] = f_end
+            y = y_new
+            y_nodes[:, i + 1] = y
+            f0, M2_0 = f_end, M2_end
+        p = self._hermite(nodes, y_nodes, slope_right, slope_left, z_out_a) * inlet.p[:, None]
+        result = self._profiles(z_out_a, p, inlet, ctx, choked, z_choke)
+        return dataclasses.replace(result, z_steps=nodes)
+
+    @staticmethod
+    def _hermite(
+        nodes: FloatArray, y: FloatArray, f_right: FloatArray, f_left: FloatArray, z: FloatArray
+    ) -> FloatArray:
+        """Cubic Hermite interpolation of y (n_ch, n_nodes) at z, from the values and the
+        one-sided slopes of each interval. NaN beyond the last integrated node."""
+        j = np.clip(np.searchsorted(nodes, z, side="right") - 1, 0, nodes.size - 2)
+        h = nodes[j + 1] - nodes[j]
+        t = (z - nodes[j]) / h
+        h00 = (1 + 2 * t) * (1 - t) ** 2
+        h10 = t * (1 - t) ** 2
+        h01 = t**2 * (3 - 2 * t)
+        h11 = t**2 * (t - 1)
+        out = (
+            h00 * y[:, j] + h10 * h * f_right[:, j] + h01 * y[:, j + 1] + h11 * h * f_left[:, j + 1]
+        )
+        # exactly at a node: the integrated value (avoids 0 × NaN from an unreached interval)
+        at_node = t == 0.0
+        out[:, at_node] = y[:, j[at_node]]
+        return np.asarray(out, dtype=np.float64)
 
     def _profiles(
         self,

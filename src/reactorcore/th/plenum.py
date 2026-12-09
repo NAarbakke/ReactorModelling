@@ -62,15 +62,16 @@ class PlenumLosses:
     ) -> StaticState:
         """Static state just inside each channel, for plenum (T0, p0), mass flux G and orifice K."""
         K = self.K_contraction + K_extra
+        T_star = self.flow.sonic_temperature(T0)  # depends on T0 only: compute once
         p0_ch = p0.copy()
-        state = self.flow.static_from_mass_flux(T0, p0_ch, G)
+        state = self.flow.static_from_mass_flux(T0, p0_ch, G, T_star=T_star)
         for _ in range(iterations):
             rho = state.p / (self.flow.gas.R * state.T)
             p0_new = p0 - K * 0.5 * rho * state.V**2
             if np.all(np.abs(p0_new - p0_ch) <= 1e-12 * p0):
                 break
             p0_ch = p0_new
-            state = self.flow.static_from_mass_flux(T0, p0_ch, G)
+            state = self.flow.static_from_mass_flux(T0, p0_ch, G, T_star=T_star, T_guess=state.T)
         return state
 
     def plenum_pressure(

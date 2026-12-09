@@ -149,3 +149,104 @@ def test_default_solution_matches_heavily_resolved_reference() -> None:
     )
     np.testing.assert_allclose(default.p, ref.p, rtol=2e-6)
     np.testing.assert_allclose(default.T, ref.T, rtol=1e-7)
+
+
+def test_axial_heating_represents_a_step_with_a_repeated_node() -> None:
+    """Unfuelled ends: q' jumps from 0 to a finite value where the fuel starts."""
+    z = [0.0, 0.1, 0.1, 0.6, 0.6, 0.7]
+    heat = AxialHeating(z, [[0.0, 0.0, 1000.0, 1000.0, 0.0, 0.0]])
+    assert float(heat.total_per_channel[0]) == pytest.approx(500.0, rel=1e-14)
+    assert float(heat.Q_at(np.array([0.35]))[0, 0]) == pytest.approx(250.0, rel=1e-14)
+    # at a step, the heated (larger-magnitude) side: the fuel ends report fuel-side values
+    np.testing.assert_array_equal(heat.q_at(np.array([0.1, 0.6]))[0], [1000.0, 1000.0])
+    assert float(heat.q_at(np.array([0.05]))[0, 0]) == 0.0
+    assert float(heat.q_at(np.array([0.65]))[0, 0]) == 0.0
+    np.testing.assert_allclose(heat.breakpoints, [0.0, 0.1, 0.6, 0.7])
+
+
+def test_stepped_heating_matches_resolved_reference() -> None:
+    gas = air()
+    inlet = ChannelInlet(
+        T=np.array([600.0]), p=np.array([9.8e5]), G=np.array([300.0]), d=np.full(1, 0.003)
+    )
+    z = np.concatenate([[0.0, 0.08], np.linspace(0.08, 0.58, 51), [0.58, 0.66]])
+    q = np.concatenate(
+        [
+            [0.0, 0.0],
+            2500.0 * np.cos(np.pi * (np.linspace(0.08, 0.58, 51) - 0.33) / 0.7),
+            [0.0, 0.0],
+        ]
+    )
+    heat = AxialHeating(z, q[None, :])
+    default = ChannelFlowSolver(gas, SmoothTubeFriction()).solve(inlet, heat)
+    ref = ChannelFlowSolver(gas, SmoothTubeFriction(), rtol=1e-12, atol=1e-12, max_step=1e-3).solve(
+        inlet, heat
+    )
+    assert default.z.size == np.unique(z).size
+    np.testing.assert_allclose(default.p, ref.p, rtol=2e-6)
+    mdot = 300.0 * np.pi * 0.003**2 / 4
+    assert float(mdot * (default.h0[0, -1] - default.h0[0, 0])) == pytest.approx(
+        float(heat.total_per_channel[0]), rel=1e-12
+    )
+
+
+def test_unheated_frictionless_tail_after_a_step_keeps_constant_pressure() -> None:
+    """The segment after the fuel must not see the fuel-side q' at its first point."""
+    inlet = _inlet(0.3)
+    z = np.array([0.0, 0.5, 0.5, 1.0])
+    heat = AxialHeating(z, [[2e4, 2e4, 0.0, 0.0]])
+    sol = ChannelFlowSolver(PERFECT, NoFriction(), rtol=1e-10, atol=1e-12).solve(
+        inlet, heat, z_out=np.array([0.5, 1.0])
+    )
+    assert float(sol.p[0, 1]) == pytest.approx(float(sol.p[0, 0]), rel=1e-12)
+
+
+def test_choke_before_the_first_output_point_is_reported() -> None:
+    inlet = _inlet(0.3)
+    heat = AxialHeating(np.array([0.0, 1.0]), [[2e6, 2e6]])  # chokes early
+    sol = ChannelFlowSolver(PERFECT, NoFriction()).solve(inlet, heat, z_out=np.array([1.0]))
+    assert bool(sol.choked[0]) and float(sol.z_choke[0]) < 1.0
+    assert np.isnan(sol.p[0, 0])
+
+
+def test_adaptive_solve_reports_its_accepted_steps() -> None:
+    _, _, heat, sol = _real_case(1e-8)
+    assert sol.z_steps[0] == heat.z[0] and sol.z_steps[-1] == heat.z[-1]
+    assert np.all(np.diff(sol.z_steps) > 0)
+    assert np.all(np.isin(heat.breakpoints, sol.z_steps))
+
+
+def test_fixed_grid_solve_matches_the_adaptive_solve() -> None:
+    gas, inlet, heat, adaptive = _real_case(1e-8)
+    solver = ChannelFlowSolver(gas, SmoothTubeFriction())
+    fixed = solver.solve_on_grid(inlet, heat, adaptive.z_steps)
+    np.testing.assert_allclose(fixed.p, adaptive.p, rtol=2e-6)
+    # Same steps, same order: about as accurate as the adaptive solve (≈ 5e-7 at rtol = 1e-8),
+    # including the Hermite-interpolated outputs between grid nodes.
+    reference = ChannelFlowSolver(gas, SmoothTubeFriction(), rtol=1e-12, atol=1e-12, max_step=1e-3)
+    np.testing.assert_allclose(fixed.p, reference.solve(inlet, heat).p, rtol=1e-6)
+
+
+def test_fixed_grid_solve_is_smooth_in_the_inputs() -> None:
+    """Finite differences of the exit pressure must not see integrator noise."""
+    gas, inlet, heat, adaptive = _real_case(1e-8)
+    solver = ChannelFlowSolver(gas, SmoothTubeFriction())
+
+    def p_exit(scale: float) -> np.ndarray:
+        scaled = ChannelInlet(T=inlet.T, p=inlet.p, G=inlet.G * scale, d=inlet.d)
+        return solver.solve_on_grid(scaled, heat, adaptive.z_steps).p[:, -1]
+
+    slopes = [(p_exit(1 + 2 * eps) - p_exit(1 + eps)) / eps for eps in (1e-7, 1e-6, 1e-5)]
+    np.testing.assert_allclose(slopes[0], slopes[2], rtol=1e-3)
+    np.testing.assert_allclose(slopes[1], slopes[2], rtol=1e-4)
+
+
+def test_fixed_grid_solve_detects_choking() -> None:
+    inlet = _inlet(0.2)
+    mdot = float(inlet.G[0]) * AREA
+    heat = _uniform_heating(np.array([mdot * CP * 600.0 * 5.9]))  # T0 ratio 6.9 > 5.76
+    grid = np.linspace(0.0, L, 101)
+    sol = ChannelFlowSolver(PERFECT, NoFriction()).solve_on_grid(inlet, heat, grid)
+    assert bool(sol.choked[0])
+    assert 0.5 < float(sol.z_choke[0]) < L
+    assert np.isnan(sol.p[0, -1])
