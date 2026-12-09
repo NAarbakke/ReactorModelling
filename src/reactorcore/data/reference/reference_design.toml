@@ -1,0 +1,96 @@
+# Reference design for regression tests and examples.
+#
+# Specified by the user: round core, D = 0.5 m, active length L = 0.5 m.
+# EVERYTHING ELSE IS ILLUSTRATIVE (proposed by Claude, to be confirmed or replaced). The material cards
+# it uses are placeholders as well.
+#
+# Quick sanity numbers (hand estimates, not model output):
+#   hex lattice, d = 3.0 mm, p = 4.5 mm  ->  void fraction ~0.403, ~8.5k channels
+#   G ~ 375 kg/(m^2 s) -> inlet Mach ~0.13, Re_in ~ 4e4 (turbulent)
+#   P = 20 MW, mdot = 30 kg/s, T0_in = 600 K -> T0_out ~ 1200 K (T0 ratio ~2)
+
+schema_version = 1
+name = "reference"
+description = "D=0.5 m, L=0.5 m round UN/BeO fast core (user-specified size); all other values illustrative"
+
+[inlet]
+p0 = 1.0e6          # Pa
+T0 = 600.0          # K
+mdot = 30.0         # kg/s
+
+[inlet.composition]
+N2 = 0.78084
+O2 = 0.209476
+Ar = 0.00934
+CO2 = 0.000314
+
+[demand]
+P = 2.0e7           # W
+
+[design]
+L_active = 0.5                  # m (user-specified)
+structure_material = "sic"
+
+[design.shape]
+kind = "round"
+D = 0.5                         # m (user-specified)
+
+[design.channels]
+d_channel = 0.003               # m
+pitch = 0.0045                  # m
+lattice = "hex"
+web_min = 0.0008                # m
+roughness = 0.0                 # m (smooth -> Filonenko)
+border_width = 0.005            # m
+
+[design.fuel]
+material = "un"
+enrichment = 0.1975
+enrichment_cap = 0.20
+coating_material = "sic"
+coating_thickness = 5.0e-5      # m (50 um)
+
+[design.radial_reflector]
+material = "beo"
+thickness = 0.10                # m
+
+[design.axial_reflector]
+material = "beo"
+thickness_inlet = 0.08          # m
+thickness_outlet = 0.08         # m
+
+[design.drums]
+n = 12
+radius = 0.04                   # m
+absorber_arc_deg = 120.0
+absorber_material = "b4c"
+theta_deg = 90.0
+
+[design.bypass]
+mdot_fraction = 0.05
+power_fraction_outside_fuel = 0.03
+passage_d = 0.01                # m
+
+[limits]
+# Temperature limits default to the material cards' T_max (placeholders).
+stress_fraction_max = 0.5
+mach_max = 0.6
+dp0_over_p0_max = 0.08
+excess_reactivity_min = 0.01    # dk/k (1000 pcm)
+shutdown_margin_min = 0.01      # dk/k
+shutdown_one_drum_stuck = false
+
+[settings]
+fidelity = "fast"
+n_rings = 6
+n_axial = 60
+
+[hot_channel_factors]
+# To be set by the user; 1.0 = no allowance.
+power = 1.0
+flow = 1.0
+k_fuel = 1.0
+diameter = 1.0
+
+[mission]
+energy_MWd = 200.0              # e.g. 20 MW for 10 days

@@ -1,0 +1,77 @@
+# Uranium mononitride fuel matrix. ALL VALUES ARE PLACEHOLDERS: replace them with sourced data.
+id = "un"
+name = "Uranium mononitride (100% TD)"
+version = "0.1"
+category = "fuel"
+composition = "UN"
+xs_library_id = "none"
+description = "Dense, conductive fast-reactor fuel. Oxidises in air from roughly 500 K, so it needs a coating."
+
+[density]
+value = 14300.0
+units = "kg/m^3"
+source = "placeholder: typical literature magnitude, not verified against a primary source (theoretical density ~14.3 g/cm3)"
+placeholder = true
+
+[conductivity]
+T_K = [300.0, 600.0, 1000.0, 1500.0, 2000.0, 2500.0]
+values = [14.2, 18.9, 23.3, 27.4, 31.0, 34.1]
+units = "W/(m*K)"
+source = "placeholder: typical literature magnitude, not verified against a primary source (shape k ~ 1.37 T^0.41 for dense UN, after Hayes et al. 1990)"
+placeholder = true
+
+[specific_heat]
+T_K = [300.0, 1000.0, 2000.0, 2500.0]
+values = [200.0, 240.0, 270.0, 285.0]
+units = "J/(kg*K)"
+source = "placeholder: typical literature magnitude, not verified against a primary source"
+placeholder = true
+
+[thermal_expansion]
+T_K = [300.0, 1000.0, 2000.0, 2500.0]
+values = [7.5e-6, 8.5e-6, 9.5e-6, 10.0e-6]
+units = "1/K"
+source = "placeholder: typical literature magnitude, not verified against a primary source (mean linear CTE)"
+placeholder = true
+
+[youngs_modulus]
+value = 2.6e11
+units = "Pa"
+source = "placeholder: typical literature magnitude, not verified against a primary source"
+placeholder = true
+
+[poisson_ratio]
+value = 0.25
+units = "-"
+source = "placeholder: typical literature magnitude, not verified against a primary source"
+placeholder = true
+
+[fracture_strength]
+value = 1.5e8
+units = "Pa"
+source = "placeholder: typical literature magnitude, not verified against a primary source (large scatter in ceramics)"
+placeholder = true
+
+[T_max]
+value = 1800.0
+units = "K"
+source = "placeholder: illustrative service limit (fission-gas release / swelling), not a design value"
+placeholder = true
+
+[T_oxidation_limit]
+value = 500.0
+units = "K"
+source = "placeholder: typical literature magnitude, not verified against a primary source (onset of UN oxidation in air)"
+placeholder = true
+
+[T_melt]
+value = 3100.0
+units = "K"
+source = "placeholder: typical literature magnitude, not verified against a primary source (decomposes near 3100 K at 1 atm N2)"
+placeholder = true
+
+[k_irradiation_factor]
+value = 1.0
+units = "-"
+source = "default: no irradiation degradation applied (sensitivity to be assessed)"
+placeholder = true

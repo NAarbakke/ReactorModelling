@@ -1,0 +1,52 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "reactorcore"
+version = "0.1.0"
+description = "Systems model of an air-cooled fast reactor core: neutronics + thermal-hydraulics"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["numpy>=1.26", "scipy>=1.11"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.5", "mypy>=1.10", "pre-commit>=3"]
+# Approval pending (see docs/phase0_plan.md §6):
+# plot = ["matplotlib>=3.8"]
+# ref = ["CoolProp>=6.6"]          # optional air-property reference tests only
+# openmc: install via conda; used only by tools/generate_xs.py, never at runtime
+
+[project.scripts]
+reactorcore = "reactorcore.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/reactorcore"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-m 'not slow and not openmc' --strict-markers"
+markers = [
+    "slow: long-running tests (coupled regression, sweeps)",
+    "openmc: requires OpenMC and nuclear data",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "N", "NPY", "RUF", "SIM"]
+# Physics notation uses capitals (T0, P, L, D_core) and Greek letters by design.
+ignore = ["N802", "N803", "N806", "N815", "N816", "RUF001", "RUF002", "RUF003"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+files = ["src"]
+plugins = []
+
+[[tool.mypy.overrides]]
+module = ["scipy.*"]
+ignore_missing_imports = true

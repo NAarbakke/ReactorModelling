@@ -1,6 +1,8 @@
 # Phase 0 plan: air-cooled fast reactor core model
 
-Status: **DRAFT v2 for approval.** Revised after reading `docs/reactor_modelling_theory.md` in full. No code has been written.
+Status: **APPROVED** (2026-12-09). Phase 1 follow-ups:
+- The reference size is fixed by the user at D = 0.5 m, L = 0.5 m.
+- The user asked for class-based, modular code, so the package layout below was refined: `model/` is a package, plus `serialization.py` and `io/scenario_file.py`. `docs/conventions.md` is the current record.
 
 **Theory doc checks (all pass):**
 - Rayleigh choking table: 21.38, 9.81, 5.76, 3.89, 2.88 ✓

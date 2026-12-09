@@ -1,0 +1,70 @@
+# Beryllium oxide reflector. ALL VALUES ARE PLACEHOLDERS. BeO moderates: see theory doc §2.
+id = "beo"
+name = "Beryllium oxide"
+version = "0.1"
+category = "reflector"
+composition = "BeO"
+xs_library_id = "none"
+description = "Reflector, stable in air. Softens the returning spectrum, so expect peripheral power peaking."
+
+[density]
+value = 3010.0
+units = "kg/m^3"
+source = "placeholder: typical literature magnitude, not verified against a primary source"
+placeholder = true
+
+[conductivity]
+T_K = [300.0, 600.0, 1000.0, 1500.0, 2000.0]
+values = [260.0, 120.0, 55.0, 30.0, 22.0]
+units = "W/(m*K)"
+source = "placeholder: typical literature magnitude, not verified against a primary source (unirradiated)"
+placeholder = true
+
+[specific_heat]
+T_K = [300.0, 1000.0, 2000.0]
+values = [1025.0, 1820.0, 2050.0]
+units = "J/(kg*K)"
+source = "placeholder: typical literature magnitude, not verified against a primary source"
+placeholder = true
+
+[thermal_expansion]
+value = 8.0e-6
+units = "1/K"
+source = "placeholder: typical literature magnitude, not verified against a primary source"
+placeholder = true
+
+[youngs_modulus]
+value = 3.45e11
+units = "Pa"
+source = "placeholder: typical literature magnitude, not verified against a primary source"
+placeholder = true
+
+[poisson_ratio]
+value = 0.26
+units = "-"
+source = "placeholder: typical literature magnitude, not verified against a primary source"
+placeholder = true
+
+[fracture_strength]
+value = 2.0e8
+units = "Pa"
+source = "placeholder: typical literature magnitude, not verified against a primary source"
+placeholder = true
+
+[T_max]
+value = 1500.0
+units = "K"
+source = "placeholder: illustrative reflector limit"
+placeholder = true
+
+[T_melt]
+value = 2780.0
+units = "K"
+source = "placeholder: typical literature magnitude, not verified against a primary source"
+placeholder = true
+
+[k_irradiation_factor]
+value = 1.0
+units = "-"
+source = "default: no degradation applied; BeO is known to degrade strongly (theory doc §4.2)"
+placeholder = true
