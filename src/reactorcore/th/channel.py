@@ -397,6 +397,22 @@ class ChannelFlowSolver:
         loc = self._local(min(max(z, z_a + nudge), z_b - nudge), y * p_in, ctx)
         return np.asarray(y * loc["dlnp"], dtype=np.float64), loc["M2"]
 
+    def _choked_at_entrance(
+        self, inlet: ChannelInlet, heating: AxialHeating, z_out: FloatArray, ctx: dict[str, Any]
+    ) -> ChannelSolution | None:
+        """If any channel enters at or above the choke Mach number, the whole set is reported
+        choked at the entrance (the shared integration cannot start). None otherwise."""
+        z0 = float(heating.z[0])
+        _, M2 = self._rhs(z0, np.ones(inlet.p.size), ctx, z0, float(heating.z[-1]))
+        over = ~np.isfinite(M2) | (self.mach_choke**2 <= M2)
+        if not np.any(over):
+            return None
+        p = np.full((inlet.p.size, z_out.size), np.nan)
+        p[:, z_out == z0] = inlet.p[:, None]
+        z_choke = np.where(over, z0, np.nan)
+        result = self._profiles(z_out, p, inlet, ctx, over, z_choke)
+        return dataclasses.replace(result, z_steps=np.array([z0]))
+
     def solve(
         self, inlet: ChannelInlet, heating: AxialHeating, z_out: npt.ArrayLike | None = None
     ) -> ChannelSolution:
@@ -416,6 +432,8 @@ class ChannelFlowSolver:
         """
         ctx = self._context(inlet, heating)
         z_out_a = heating.nodes if z_out is None else np.asarray(z_out, dtype=np.float64)
+        if (early := self._choked_at_entrance(inlet, heating, z_out_a, ctx)) is not None:
+            return early
         p_in = inlet.p.astype(np.float64)
         M_choke2 = self.mach_choke**2
         n_ch = p_in.size
@@ -494,6 +512,8 @@ class ChannelFlowSolver:
         """
         ctx = self._context(inlet, heating)
         z_out_a = heating.nodes if z_out is None else np.asarray(z_out, dtype=np.float64)
+        if (early := self._choked_at_entrance(inlet, heating, z_out_a, ctx)) is not None:
+            return early
         z0, z1 = float(heating.z[0]), float(heating.z[-1])
         nodes = np.unique(np.concatenate([np.asarray(grid, dtype=np.float64), heating.breakpoints]))
         nodes = nodes[(nodes >= z0) & (nodes <= z1)]

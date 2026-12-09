@@ -250,3 +250,16 @@ def test_fixed_grid_solve_detects_choking() -> None:
     assert bool(sol.choked[0])
     assert 0.5 < float(sol.z_choke[0]) < L
     assert np.isnan(sol.p[0, -1])
+
+
+@pytest.mark.parametrize("method", ["adaptive", "grid"])
+def test_channel_entering_at_the_choke_mach_is_choked_at_the_entrance(method: str) -> None:
+    inlet = _inlet(0.995)
+    heat = _uniform_heating(np.array([100.0]))
+    solver = ChannelFlowSolver(PERFECT, ConstantFriction(0.02))
+    if method == "adaptive":
+        sol = solver.solve(inlet, heat)
+    else:
+        sol = solver.solve_on_grid(inlet, heat, np.linspace(0.0, L, 11))
+    assert bool(sol.choked[0]) and float(sol.z_choke[0]) == 0.0
+    assert np.all(np.isnan(sol.p[0, 1:]))

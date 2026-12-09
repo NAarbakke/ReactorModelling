@@ -1,0 +1,247 @@
+"""Writes a :class:`~reactorcore.results.CoreResult` to disk.
+
+Files (plan §5):
+
+* ``result.npz``: every array, with dotted keys (``profiles.T_fuel_max``, ``exit.T0_rings`` ...);
+* ``margins.csv``: one row per limit;
+* ``profiles.csv``: long format, one row per channel and axial node;
+* ``summary.txt``: a human-readable summary;
+* ``scenario.toml``: a copy of the inputs, so the run can be repeated.
+"""
+
+from __future__ import annotations
+
+import csv
+import math
+from pathlib import Path
+
+import numpy as np
+
+from reactorcore.io.scenario_file import ScenarioFile
+from reactorcore.model.scenario import Scenario
+from reactorcore.results import CoreResult
+
+__all__ = ["ResultWriter"]
+
+#: Profile columns written to profiles.csv, in order.
+PROFILE_COLUMNS = (
+    "p",
+    "p0",
+    "T",
+    "T0",
+    "T_wall",
+    "V",
+    "M",
+    "rho",
+    "Re",
+    "Nu",
+    "h_conv",
+    "q_wall",
+    "q_lin",
+    "T_fuel_max",
+    "T_fuel_avg",
+    "T_coating_max",
+)
+
+
+class ResultWriter:
+    """Writes the result files of one run into a directory."""
+
+    def write(
+        self, result: CoreResult, outdir: str | Path, scenario: Scenario | None = None
+    ) -> list[Path]:
+        """Write every file; return their paths. The directory is created if needed."""
+        out = Path(outdir)
+        out.mkdir(parents=True, exist_ok=True)
+        paths = [
+            self.write_npz(result, out / "result.npz"),
+            self.write_margins(result, out / "margins.csv"),
+            self.write_summary(result, out / "summary.txt"),
+        ]
+        if result.th is not None:
+            paths.append(self.write_profiles(result, out / "profiles.csv"))
+        if scenario is not None:
+            ScenarioFile.save(scenario, out / "scenario.toml", header="inputs of this run")
+            paths.append(out / "scenario.toml")
+        return paths
+
+    # --- individual files -----------------------------------------------------------------
+    @staticmethod
+    def arrays(result: CoreResult) -> dict[str, np.ndarray]:
+        """Everything numeric in the result, as named arrays."""
+        data: dict[str, np.ndarray] = {
+            "P": np.array(result.P),
+            "feasible": np.array(result.feasible),
+            "choked": np.array(result.choked),
+            "converged": np.array(result.converged),
+            "residual_history": np.array(result.residual_history, dtype=float),
+        }
+        th = result.th
+        if th is None:
+            return data
+        prof = th.profiles
+        data["profiles.labels"] = np.array(prof.labels)
+        for name in (
+            "z",
+            "active",
+            "G",
+            "mdot_channel",
+            "n_channels",
+            "K_v",
+            "q_plus",
+            *PROFILE_COLUMNS,
+        ):
+            data[f"profiles.{name}"] = np.asarray(getattr(prof, name))
+        ex = th.exit
+        for name in (
+            "T0_rings",
+            "p0_rings",
+            "T_rings",
+            "p_rings",
+            "rho_rings",
+            "V_rings",
+            "M_rings",
+            "mdot_rings",
+        ):
+            data[f"exit.{name}"] = np.asarray(getattr(ex, name))
+        for name in ("T", "p", "V", "M", "rho", "T0", "p0", "mdot"):
+            data[f"exit.mixed.{name}"] = np.array(getattr(ex.mixed, name))
+        data["exit.p0_mass_averaged"] = np.array(ex.p0_mass_averaged)
+        data["exit.dp0_over_p0"] = np.array(ex.dp0_over_p0)
+        data["exit.T0_max_over_mean"] = np.array(ex.T0_max_over_mean)
+        fs = th.flow_split
+        data["flow_split.G_rings"] = fs.G_rings
+        data["flow_split.mdot_rings"] = fs.mdot_rings
+        data["flow_split.p_plenum"] = np.array(fs.p_plenum)
+        data["structure.peak_stress_profile"] = th.structure.peak_stress_profile
+        data["structure.stress_fraction"] = np.array(th.structure.stress_fraction)
+        data["bypass.T0_out"] = np.array(th.bypass.T0_out)
+        data["bypass.T_surface_max"] = np.array(th.bypass.T_surface_max)
+        data["tau_thermal"] = np.array(th.tau_thermal)
+        data["energy_absorbed"] = np.array(th.energy_absorbed)
+        return data
+
+    def write_npz(self, result: CoreResult, path: Path) -> Path:
+        np.savez(path, **self.arrays(result))  # type: ignore[arg-type]
+        return path
+
+    @staticmethod
+    def write_margins(result: CoreResult, path: Path) -> Path:
+        fields = [
+            "name",
+            "value",
+            "limit",
+            "kind",
+            "units",
+            "margin",
+            "margin_fraction",
+            "satisfied",
+            "binding",
+            "location",
+        ]
+        with path.open("w", newline="") as fh:
+            writer = csv.writer(fh)
+            writer.writerow(fields)
+            for m in result.margins.values():
+                writer.writerow(
+                    [
+                        m.name,
+                        repr(m.value),
+                        repr(m.limit),
+                        m.kind,
+                        m.units,
+                        repr(m.margin),
+                        repr(m.margin_fraction),
+                        m.satisfied,
+                        m.binding,
+                        m.location,
+                    ]
+                )
+        return path
+
+    @staticmethod
+    def write_profiles(result: CoreResult, path: Path) -> Path:
+        prof = result.profiles
+        with path.open("w", newline="") as fh:
+            writer = csv.writer(fh)
+            writer.writerow(["channel", "z", *PROFILE_COLUMNS])
+            columns = [np.asarray(getattr(prof, c)) for c in PROFILE_COLUMNS]
+            for row, label in enumerate(prof.labels):
+                for col, z in enumerate(prof.z):
+                    writer.writerow(
+                        [label, repr(float(z)), *(repr(float(c[row, col])) for c in columns)]
+                    )
+        return path
+
+    def write_summary(self, result: CoreResult, path: Path) -> Path:
+        path.write_text(SummaryText(result).render())
+        return path
+
+
+class SummaryText:
+    """The text of summary.txt."""
+
+    def __init__(self, result: CoreResult) -> None:
+        self.r = result
+
+    def render(self) -> str:
+        r = self.r
+        prov = r.provenance
+        name = prov.scenario.get("name", "") if isinstance(prov.scenario, dict) else ""
+        lines = [
+            f"reactorcore evaluate: scenario '{name}'",
+            f"code {prov.code_version}; cross sections: {prov.xs_library}",
+            "materials: " + ", ".join(f"{k} v{v}" for k, v in prov.material_versions.items()),
+            "",
+            ("FEASIBLE" if r.feasible else f"INFEASIBLE: {r.infeasible_reason}"),
+            f"binding: {r.binding}",
+            f"P = {r.P / 1e6:.4f} MW",
+        ]
+        if r.th is not None:
+            lines += self._solution_lines()
+        lines += ["", "Margins", self._margin_table()]
+        if r.warnings:
+            lines += ["", "Warnings"]
+            lines += [
+                f"  [{w.severity.value}] {w.code.value}: {w.message} ({w.location})"
+                for w in r.warnings
+            ]
+        return "\n".join(lines) + "\n"
+
+    def _solution_lines(self) -> list[str]:
+        th = self.r.th
+        assert th is not None
+        ex, fs, prof, st, bp = th.exit, th.flow_split, th.profiles, th.structure, th.bypass
+        T_fuel = np.nanmax(prof.T_fuel_max, axis=1)
+        closure = abs(th.energy_absorbed - th.P) / max(th.P, 1.0)
+        return [
+            f"P_fuel = {th.P_fuel / 1e6:.4f} MW; energy closure {closure:.1e}",
+            f"inlet: p0 = {th.inlet_p0 / 1e5:.4f} bar, T0 = {th.inlet_T0:.2f} K",
+            f"exit (mixed out): T0 = {ex.mixed.T0:.2f} K, p0 = {ex.mixed.p0 / 1e5:.4f} bar, "
+            f"M = {ex.mixed.M:.4f}, dp0/p0 = {ex.dp0_over_p0:.4%}, "
+            f"T0 max/mean = {ex.T0_max_over_mean:.4f}",
+            f"flow split: converged = {fs.converged} in {fs.iterations} iterations",
+            "ring G [kg/m2/s]: " + " ".join(f"{g:.1f}" for g in fs.G_rings),
+            "ring exit T0 [K]: " + " ".join(f"{t:.1f}" for t in ex.T0_rings),
+            "peak fuel T [K]:  "
+            + " ".join(f"{t:.1f}" for t in T_fuel[:-1])
+            + f" | hot {T_fuel[-1]:.1f}",
+            f"peak Mach {np.nanmax(prof.M):.4f}; peak stress {st.peak_stress / 1e6:.2f} MPa "
+            f"({st.stress_fraction:.3f} of fracture strength, {st.location})",
+            f"bypass: T0_out = {bp.T0_out:.1f} K, "
+            f"reflector/drum surface ~ {bp.T_surface_max:.1f} K",
+            f"thermal time constant {th.tau_thermal:.3f} s; "
+            f"peaking radial {th.peaking_radial:.3f}, axial {th.peaking_axial:.3f}",
+            f"choked: {th.choked} {th.choke_location}",
+        ]
+
+    def _margin_table(self) -> str:
+        if not self.r.margins:
+            return "  (none)"
+        rows = [f"  {'limit':<16}{'value':>14}{'limit':>14}{'margin':>12}  units  where"]
+        for m in self.r.margins.values():
+            flag = " *binding*" if m.binding else ""
+            value = "nan" if math.isnan(m.value) else f"{m.value:.6g}"
+            numbers = f"{value:>14}{m.limit:>14.6g}{m.margin_fraction:>11.2%}"
+            rows.append(f"  {m.name:<16}{numbers}  {m.units:<5}  {m.location}{flag}")
+        return "\n".join(rows)

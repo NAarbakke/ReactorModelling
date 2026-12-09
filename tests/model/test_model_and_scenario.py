@@ -210,7 +210,7 @@ def test_cli_validate(capsys: pytest.CaptureFixture[str], tmp_path: Path) -> Non
 
 
 # --- architecture ------------------------------------------------------------------------------
-PHYSICS_PACKAGES = ("gas", "materials", "geometry", "th", "neutronics", "coupling")
+PHYSICS_PACKAGES = ("gas", "materials", "geometry", "th", "neutronics", "coupling", "modes")
 FORBIDDEN = ("reactorcore.io", "reactorcore.viz", "reactorcore.cli")
 
 

@@ -127,3 +127,14 @@ def test_peak_stress_is_reported_for_the_hot_channel(reference: ThermalHydraulic
     s = reference.structure
     assert s.peak_stress > 0
     assert s.stress_fraction == pytest.approx(s.peak_stress / s.fracture_strength)
+
+
+def test_core_result_independent_of_ode_tolerance(reference_scenario: Scenario) -> None:
+    tight = dataclasses.replace(reference_scenario.settings, ode_rtol=1e-10, ode_atol=1e-12)
+    base = _solve(reference_scenario)
+    fine = _solve(dataclasses.replace(reference_scenario, settings=tight))
+    np.testing.assert_allclose(fine.flow_split.G_rings, base.flow_split.G_rings, rtol=1e-6)
+    np.testing.assert_allclose(fine.exit.p0_rings, base.exit.p0_rings, rtol=1e-6)
+    assert np.nanmax(fine.profiles.T_fuel_max) == pytest.approx(
+        np.nanmax(base.profiles.T_fuel_max), rel=1e-6
+    )
