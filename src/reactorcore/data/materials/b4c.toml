@@ -1,0 +1,40 @@
+# Boron carbide drum absorber. ALL VALUES ARE PLACEHOLDERS.
+id = "b4c"
+name = "Boron carbide (natural B)"
+version = "0.1"
+category = "absorber"
+composition = "B4C"
+xs_library_id = "none"
+description = "Drum absorber. Oxidises at elevated temperature, so it needs cladding or a cool location."
+
+[density]
+value = 2520.0
+units = "kg/m^3"
+source = "placeholder: typical literature magnitude, not verified against a primary source"
+placeholder = true
+
+[conductivity]
+T_K = [300.0, 1000.0, 1500.0]
+values = [30.0, 15.0, 12.0]
+units = "W/(m*K)"
+source = "placeholder: typical literature magnitude, not verified against a primary source"
+placeholder = true
+
+[specific_heat]
+T_K = [300.0, 1000.0, 1500.0]
+values = [960.0, 1750.0, 1950.0]
+units = "J/(kg*K)"
+source = "placeholder: typical literature magnitude, not verified against a primary source"
+placeholder = true
+
+[T_max]
+value = 870.0
+units = "K"
+source = "placeholder: illustrative limit set by oxidation of unclad B4C in air"
+placeholder = true
+
+[T_oxidation_limit]
+value = 870.0
+units = "K"
+source = "placeholder: typical literature magnitude, not verified against a primary source"
+placeholder = true
