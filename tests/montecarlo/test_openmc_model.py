@@ -135,8 +135,11 @@ def test_short_mgxs_run_gives_physical_constants(
     for m, c in r.constants.items():
         assert np.all(c["sigma_t"] > 0), m
         assert np.all(c["sigma_s"] >= 0), m
-        # scattering out of a group cannot exceed the total, bar a little (n,2n) multiplicity
-        assert np.all(c["sigma_s"].sum(axis=1) <= 1.05 * c["sigma_t"]), m
+        # scattering out of a group cannot exceed the total, bar (n,2n) multiplicity: Be-9 (n,2n)
+        # (threshold 1.85 MeV) only reaches the top group (2.2-20 MeV), where it is tens of %
+        out = c["sigma_s"].sum(axis=1)
+        assert out[0] <= 1.3 * c["sigma_t"][0], m
+        assert np.all(out[1:] <= 1.05 * c["sigma_t"][1:]), m
     # B4C is a strong thermal absorber
     b4c = r.constants["b4c@drums"]
     assert b4c["sigma_t"][-1] > 10 * r.constants["beo@drums"]["sigma_t"][-1]

@@ -133,8 +133,9 @@ def test_mesh_convergence_on_design(reference_scenario: Scenario, test_library: 
         )
     d1, d2 = abs(ks[1] - ks[0]), abs(ks[2] - ks[1])
     assert d2 < d1 / 2.5
-    # default mesh (40) is ~16 pcm from the Richardson extrapolation with this test data
-    assert abs(ks[2] - (4 * ks[2] - ks[1]) / 3) < 3e-4
+    # default mesh (40) is ~32 pcm from the Richardson extrapolation with this test data (6 cm
+    # drums; 16 pcm with the earlier 4 cm drums): small against the diffusion model error
+    assert abs(ks[2] - (4 * ks[2] - ks[1]) / 3) < 5e-4
 
 
 # --- drums and the critical search -------------------------------------------------------------
