@@ -38,6 +38,7 @@ from scipy.integrate import cumulative_trapezoid, solve_ivp
 from reactorcore.gas.base import GasModel
 from reactorcore.th.correlations import FrictionModel, GnielinskiHeatTransfer
 from reactorcore.th.gas_dynamics import CompressibleFlow
+from reactorcore.th.kernels import ChannelKernel
 
 __all__ = [
     "AxialHeating",
@@ -302,6 +303,8 @@ class ChannelFlowSolver:
         self.friction = friction
         self.wall = WallHeatTransfer(heat_transfer or GnielinskiHeatTransfer())
         self.flow = CompressibleFlow(gas)
+        # Compiled local algebra when the models are ones it covers; None → numpy.
+        self.kernel = ChannelKernel.build(gas, friction, self.wall.model, self.wall.iterations)
         self.rtol, self.atol = rtol, atol
         self.mach_choke = mach_choke
         self.method = method
@@ -320,14 +323,15 @@ class ChannelFlowSolver:
         Q = heat.Q_at(z)
         q_lin = heat.q_at(z)
         h0 = ctx["h0_in"].reshape(G.shape) + Q / mdot
-        T = self.flow.static_T_from_h0(
-            h0,
-            p,
-            G,
-            ctx["T_guess"]
-            if np.ndim(p) == 1
-            else np.broadcast_to(ctx["T_guess"][:, None], p.shape),
+        T_guess = (
+            ctx["T_guess"] if np.ndim(p) == 1 else np.broadcast_to(ctx["T_guess"][:, None], p.shape)
         )
+        if self.kernel is not None:
+            loc = self.kernel.local(h0, p, G, d, q_lin, T_guess)
+            if np.ndim(p) == 1:
+                ctx["T_guess"] = loc["T"]
+            return {**loc, "p": p, "h0": h0, "q_lin": q_lin}
+        T = self.flow.static_T_from_h0(h0, p, G, T_guess)
         if np.ndim(p) == 1:
             ctx["T_guess"] = T
         R = self.gas.R

@@ -15,7 +15,7 @@ the reflector and structure; plan issue 14).
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -78,6 +78,42 @@ class NeutronicsSolution:
         return float(np.max(self.fission_power_shape[fuel]) / avg)
 
 
+class _TableCache:
+    """Interpolated material constants, kept for the temperature fields seen most recently.
+
+    The key is the material, the region and the temperature *values* (a scalar, or the bytes of
+    a per-cell array), so an array changed in place is a new key. Moving the drums at fixed
+    temperatures (critical search, worth curve) then reuses every table.
+    """
+
+    MAX_ENTRIES = 256
+
+    def __init__(self) -> None:
+        self._entries: dict[tuple[object, ...], tuple[GroupXS, list[ModelWarning]]] = {}
+
+    @staticmethod
+    def _key(material: str, region: str | None, T: float | FloatArray) -> tuple[object, ...]:
+        a = np.asarray(T, dtype=np.float64)
+        return (material, region, a.shape, a.tobytes())
+
+    def get(
+        self,
+        material: str,
+        region: str | None,
+        T: float | FloatArray,
+        compute: Callable[
+            [str, str | None, float | FloatArray], tuple[GroupXS, list[ModelWarning]]
+        ],
+    ) -> tuple[GroupXS, list[ModelWarning]]:
+        key = self._key(material, region, T)
+        if key not in self._entries:
+            if len(self._entries) >= self.MAX_ENTRIES:
+                self._entries.pop(next(iter(self._entries)))  # oldest first
+            self._entries[key] = compute(material, region, T)
+        xs, warnings = self._entries[key]
+        return xs, list(warnings)
+
+
 class CoreNeutronics:
     """R-Z multigroup diffusion model of one design with one cross-section library.
 
@@ -108,6 +144,7 @@ class CoreNeutronics:
         )
         for m in self.layout.materials:
             library.table_for(m, None)  # raises XSLibraryError naming the generate_xs command
+        self._xs_cache = _TableCache()
 
     # --- cross sections ---------------------------------------------------------------------
     def reference_temperatures(self, T: float) -> dict[str, float]:
@@ -141,14 +178,19 @@ class CoreNeutronics:
             for region, mask in self.layout.region_masks(m).items():
                 if not np.any(mask & (frac > 0)):
                     continue
-                table = self.library.table_for(m, region)
-                enrichment = self.layout.fuel_enrichment if table.enrichments is not None else None
-                xs_m, w = table.at(T, enrichment)
+                xs_m, w = self._xs_cache.get(m, region, T, self._table_at)
                 warnings += [x for x in w if x not in warnings]
                 if xs_m.sigma_t.ndim == 1:
                     xs_m = xs_m.broadcast_to(self.layout.mesh.shape)
                 parts.append((xs_m, np.where(mask, weight, 0.0)))
         return GroupXS.mix(parts), warnings
+
+    def _table_at(
+        self, material: str, region: str | None, T: float | FloatArray
+    ) -> tuple[GroupXS, list[ModelWarning]]:
+        table = self.library.table_for(material, region)
+        enrichment = self.layout.fuel_enrichment if table.enrichments is not None else None
+        return table.at(T, enrichment)
 
     def _D_factors(self) -> tuple[FloatArray, FloatArray]:
         shape = self.layout.mesh.shape
