@@ -60,7 +60,7 @@ class MaterialXSTable:
     temperatures : ndarray, shape (nT,)
         [K], increasing.
     enrichments : ndarray, shape (nE,), or None
-        U-235 weight fractions for fuels, increasing; None for non-fuels (nE = 1).
+        U-235 atom fractions (as in the design) for fuels, increasing; None for non-fuels (nE = 1).
     data : dict of str to ndarray
         The fields of :data:`XS_FIELDS`, each shaped (nE, nT, G) or (nE, nT, G, G).
     density_ref : float

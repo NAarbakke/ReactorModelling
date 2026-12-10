@@ -8,7 +8,7 @@
 # 1000-1500 K band the user asked for, with every Phase 2 margin met (prescribed power shape):
 #   P = 12 MW, mdot = 40 kg/s (15 % bypass), p0 = 1.5 MPa, T0_in = 600 K
 #   -> hot-channel fuel peak ~1260 K, mixed exit T0 ~880 K, dp0/p0 ~5.5 %
-#   hex lattice, d = 3.0 mm, p = 4.5 mm -> void fraction ~0.403, ~8.5k channels, Re ~ 3-6e4
+#   hex lattice, d = 3.0 mm, p = 4.5 mm -> void fraction 0.387, 10,651 channels, Re ~ 3-6e4
 
 schema_version = 1
 name = "reference"
