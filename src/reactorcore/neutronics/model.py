@@ -1,7 +1,9 @@
 """Core neutronics: cross sections per cell, eigenvalue solve and power density.
 
 ``CoreNeutronics(design, library)`` builds the R-Z layout once. ``solve(theta, temperatures)``
-mixes the library's per-material constants by volume fraction in every cell (Σ_tr mixed, then
+mixes the library's constants by volume fraction in every cell, each material with the constants
+of its cross-section region there (:mod:`.regions`; plain material constants if the library has
+none for the region) (Σ_tr mixed, then
 D = 1/(3Σ_tr)), solves the k-eigenvalue problem and returns the flux and the normalised power
 density
 
@@ -105,7 +107,7 @@ class CoreNeutronics:
             r_min="reflective", r_max="vacuum", z_min="vacuum", z_max="vacuum"
         )
         for m in self.layout.materials:
-            library.table(m)  # raises XSLibraryError naming the generate_xs command if missing
+            library.table_for(m, None)  # raises XSLibraryError naming the generate_xs command
 
     # --- cross sections ---------------------------------------------------------------------
     def reference_temperatures(self, T: float) -> dict[str, float]:
@@ -130,19 +132,22 @@ class CoreNeutronics:
         for m, frac in fractions.items():
             if not np.any(frac > 0):
                 continue
-            table = self.library.table(m)
             T = temperatures.get(m, default_T)
-            enrichment = self.layout.fuel_enrichment if table.enrichments is not None else None
-            xs_m, w = table.at(T, enrichment)
-            warnings += w
             weight = (
                 frac
                 if density_factors is None or m not in density_factors
                 else frac * np.asarray(density_factors[m])
             )
-            if xs_m.sigma_t.ndim == 1:
-                xs_m = xs_m.broadcast_to(self.layout.mesh.shape)
-            parts.append((xs_m, weight))
+            for region, mask in self.layout.region_masks(m).items():
+                if not np.any(mask & (frac > 0)):
+                    continue
+                table = self.library.table_for(m, region)
+                enrichment = self.layout.fuel_enrichment if table.enrichments is not None else None
+                xs_m, w = table.at(T, enrichment)
+                warnings += [x for x in w if x not in warnings]
+                if xs_m.sigma_t.ndim == 1:
+                    xs_m = xs_m.broadcast_to(self.layout.mesh.shape)
+                parts.append((xs_m, np.where(mask, weight, 0.0)))
         return GroupXS.mix(parts), warnings
 
     def _D_factors(self) -> tuple[FloatArray, FloatArray]:

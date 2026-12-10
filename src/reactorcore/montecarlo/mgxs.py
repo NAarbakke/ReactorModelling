@@ -9,8 +9,11 @@ domain, the flux-weighted
 * ν Σ_f, κ Σ_f (recoverable fission energy) and χ.
 
 So the constants carry the core's own spectrum, including the self-shielding of the explicit
-lattice and the drums, at the reference drum angle. Each material gets one set of constants for
-the whole core: the reflector's spectrum varies strongly with position and that variation is lost.
+lattice and the drums, at the reference drum angle. The domains are the region materials of the
+model (``"<material>@<region>"``, :class:`~reactorcore.neutronics.regions.XSRegions`), so each
+fuel ring and each part of the reflector gets its own constants. The library also holds one table
+per plain material, the region tables merged with their tallied group fluxes, for designs whose
+regions the library does not cover.
 
 Units: OpenMC gives 1/cm and eV/cm; the library stores 1/m and J/m.
 """
@@ -28,7 +31,13 @@ import openmc.mgxs
 
 from reactorcore.model.design import CoreDesign
 from reactorcore.montecarlo.core_model import MaterialState, OpenMCCoreModel, OpenMCMaterialFactory
-from reactorcore.neutronics.xslib import XS_FIELDS, MaterialXSTable, XSLibrary
+from reactorcore.neutronics.regions import XSRegions
+from reactorcore.neutronics.xslib import (
+    XS_FIELDS,
+    MaterialXSTable,
+    XSLibrary,
+    merge_region_tables,
+)
 
 EV = 1.602176634e-19  # J
 
@@ -60,11 +69,16 @@ class RunSettings:
 
 @dataclass
 class PointResult:
-    """Constants of every material at one (enrichment, temperature) point."""
+    """Constants of every region material at one (enrichment, temperature) point.
+
+    ``fluxes`` holds each region's volume-integrated group flux (descending groups), used to
+    merge regions into plain material tables.
+    """
 
     k_eff: float
     k_std: float
     constants: dict[str, dict[str, np.ndarray]] = field(default_factory=dict)
+    fluxes: dict[str, np.ndarray] = field(default_factory=dict)
 
 
 class MGXSGenerator:
@@ -107,6 +121,10 @@ class MGXSGenerator:
         ids = OpenMCCoreModel._material_ids(self.design)
         return {m: MaterialState(temperature, enrichment if m == self.fuel else None) for m in ids}
 
+    def region_keys(self) -> list[str]:
+        R_ch = OpenMCCoreModel.channelled_radius(self.design)
+        return OpenMCCoreModel.region_keys(self.design, XSRegions.for_radius(R_ch))
+
     def run_point(self, temperature: float, enrichment: float) -> PointResult:
         rs = self.run_settings
         core = OpenMCCoreModel(self.design, self.states(temperature, enrichment), self.factory)
@@ -131,8 +149,10 @@ class MGXSGenerator:
             lib.load_from_statepoint(sp)
             keff = sp.keff
         result = PointResult(float(keff.nominal_value), float(keff.std_dev))
-        for mid, mat in core.materials.items():
-            result.constants[mid] = self._extract(lib, mat)
+        for key, mat in core.materials.items():
+            result.constants[key] = self._extract(lib, mat)
+            flux = lib.get_mgxs(mat, "total").tallies["flux"].get_values().ravel()
+            result.fluxes[key] = np.asarray(flux[::-1], dtype=np.float64)  # descending groups
         return result
 
     def _extract(self, lib: openmc.mgxs.Library, mat: openmc.Material) -> dict[str, np.ndarray]:
@@ -179,32 +199,75 @@ class MGXSGenerator:
                         f"T = {t:.0f} K, enrichment {e:.4f}: "
                         f"k = {r.k_eff:.5f} ± {1e5 * r.k_std:.0f} pcm"
                     )
+        return self.assemble(library_id, points, T, E, metadata)
+
+    @staticmethod
+    def _grid(
+        points: Mapping[tuple[float, float], PointResult],
+        temperatures: Sequence[float],
+        enrichments: Sequence[float],
+        key: str,
+        field_name: str | None = None,
+    ) -> np.ndarray:
+        """Constant ``field_name`` of region ``key`` (its flux if None) over the (enrichment,
+        temperature) grid: shape (nE, nT, ...)."""
+
+        def value(p: PointResult) -> np.ndarray:
+            return p.fluxes[key] if field_name is None else p.constants[key][field_name]
+
+        return np.stack(
+            [np.stack([value(points[(e, t)]) for t in temperatures]) for e in enrichments]
+        )
+
+    def assemble(
+        self,
+        library_id: str,
+        points: Mapping[tuple[float, float], PointResult],
+        temperatures: Sequence[float],
+        enrichments: Sequence[float],
+        metadata: Mapping[str, object] | None = None,
+    ) -> XSLibrary:
+        """Region tables plus flux-merged plain material tables from the run results.
+
+        Fuel tables span every enrichment; non-fuel constants are taken from the runs at the
+        enrichment closest to the design's.
+        """
+        T, E = list(temperatures), list(enrichments)
         e_ref = min(E, key=lambda e: abs(e - self.design.fuel.enrichment))
-        tables = {}
-        for mid in points[(E[0], T[0])].constants:
-            grid_E = E if mid == self.fuel else [e_ref]
-            data = {
-                name: np.stack(
-                    [np.stack([points[(e, t)].constants[mid][name] for t in T]) for e in grid_E]
-                )
-                for name in XS_FIELDS
-            }
-            tables[mid] = MaterialXSTable(
-                material=mid,
+        tables: dict[str, MaterialXSTable] = {}
+        fluxes: dict[str, np.ndarray] = {}
+        for key in points[(E[0], T[0])].constants:
+            base, _ = XSRegions.split(key)
+            grid_E = E if base == self.fuel else [e_ref]
+
+            data = {name: self._grid(points, T, grid_E, key, name) for name in XS_FIELDS}
+            fluxes[key] = self._grid(points, T, grid_E, key)
+            tables[key] = MaterialXSTable(
+                material=key,
                 temperatures=np.asarray(T),
-                enrichments=np.asarray(E) if mid == self.fuel else None,
+                enrichments=np.asarray(E) if base == self.fuel else None,
                 data=data,
-                density_ref=self.factory.density(mid),
-                card_version=self.factory.card(mid).version,
+                density_ref=self.factory.density(base),
+                card_version=self.factory.card(base).version,
             )
+        by_material: dict[str, list[str]] = {}
+        for key in tables:
+            by_material.setdefault(XSRegions.split(key)[0], []).append(key)
+        for base, keys in by_material.items():
+            if base not in tables:
+                tables[base] = merge_region_tables(
+                    base, [tables[k] for k in keys], [fluxes[k] for k in keys]
+                )
         meta = {
-            "generator": "tools/generate_xs.py (openmc.mgxs, material domains)",
+            "regions": "per material and region (reactorcore.neutronics.regions)",
+            "generator": "tools/generate_xs.py (openmc.mgxs, region material domains)",
             "openmc_version": openmc.__version__,
             "nuclear_data": os.path.basename(
                 os.path.dirname(os.environ.get("OPENMC_CROSS_SECTIONS", ""))
             ),
             "design": self.design.name if hasattr(self.design, "name") else "",
             "drum_theta_deg": self.design.drums.theta_deg if self.design.drums else 0.0,
+            "rod_insertion_m": self.design.rods.insertion_depth if self.design.rods else 0.0,
             "particles": self.run_settings.particles,
             "batches": self.run_settings.batches,
             "inactive": self.run_settings.inactive,
