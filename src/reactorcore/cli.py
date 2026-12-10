@@ -1,8 +1,15 @@
 """Command-line interface: ``reactorcore <command> ...``.
 
 * ``validate`` loads a scenario, resolves its materials and lists any placeholder data.
-* ``run`` evaluates a scenario and writes the result files (Phase 2: ``--mode evaluate``;
-  capability, size and sweep follow in Phase 4).
+* ``run`` solves a scenario in one mode and writes the result files:
+
+  - ``evaluate`` (default): the scenario's operating point;
+  - ``capability``: P_max at the scenario's inlet state (``capability.txt`` plus the result
+    files at P_max);
+  - ``sweep``: a grid over two scenario fields, ``--x PATH=v1,v2,... --y PATH=...``
+    (``sweep.npz``, ``sweep.csv``);
+  - ``size``: the lightest design with ``--var PATH=lo:hi`` (paths below ``design``) feasible at
+    the scenario's operating point (``size.txt``, and ``scenario.toml`` holds the sized design).
 
 Exit codes: 0 = solved and feasible, 1 = solved but infeasible, 2 = input error.
 """
@@ -10,17 +17,24 @@ Exit codes: 0 = solved and feasible, 1 = solved but infeasible, 2 = input error.
 from __future__ import annotations
 
 import argparse
+import csv
+import dataclasses
 import logging
 import sys
 from collections.abc import Sequence
 from pathlib import Path
 from typing import TextIO
 
-from reactorcore.errors import ReactorModelError
+import numpy as np
+
+from reactorcore.errors import InputError, ReactorModelError
 from reactorcore.io.results_io import ResultWriter
 from reactorcore.io.scenario_file import ScenarioFile
 from reactorcore.materials.loader import MaterialLibrary
-from reactorcore.modes import CoreModel
+from reactorcore.model import Demand
+from reactorcore.model.scenario import Scenario
+from reactorcore.modes import CoreModel, Sweep, SweepAxis, capability, size
+from reactorcore.results import CoreResult
 
 __all__ = ["CommandLine", "main"]
 
@@ -56,7 +70,22 @@ class CommandLine:
         run = sub.add_parser("run", help="evaluate a scenario and write the results")
         run.add_argument("scenario", type=Path)
         run.add_argument("-o", "--outdir", type=Path, required=True, help="output directory")
-        run.add_argument("--mode", choices=["evaluate"], default="evaluate")
+        run.add_argument(
+            "--mode", choices=["evaluate", "capability", "sweep", "size"], default="evaluate"
+        )
+        run.add_argument("--x", help="sweep: PATH=v1,v2,... (scenario field, e.g. demand.P)")
+        run.add_argument("--y", help="sweep: PATH=v1,v2,...")
+        run.add_argument(
+            "--var",
+            action="append",
+            default=[],
+            help="size: PATH=lo:hi below design (e.g. channels.pitch=0.004:0.006); repeatable",
+        )
+        run.add_argument(
+            "--objective", choices=["min_mass", "min_fissile_mass"], default="min_mass"
+        )
+        run.add_argument("--n-initial", type=int, default=None, help="size: coarse grid points")
+        run.add_argument("--max-iter", type=int, default=30, help="size: optimiser iterations")
         return parser
 
     def run(self, argv: Sequence[str] | None = None) -> int:
@@ -87,14 +116,122 @@ class CommandLine:
         return self.EXIT_OK
 
     def cmd_run(self, args: argparse.Namespace) -> int:
-        """Evaluate the scenario and write result.npz, margins.csv, profiles.csv, summary.txt."""
+        """Solve the scenario in ``args.mode`` and write its files into ``args.outdir``."""
         scenario = ScenarioFile.load(args.scenario)
-        result = CoreModel(scenario).evaluate()
-        ResultWriter().write(result, args.outdir, scenario)
+        return int(getattr(self, f"_run_{args.mode}")(scenario, args))
+
+    def _verdict(self, scenario: Scenario, result: CoreResult, outdir: Path) -> int:
         verdict = "feasible" if result.feasible else f"INFEASIBLE ({result.infeasible_reason})"
         self.out.write(f"scenario '{scenario.name}': {verdict}; binding: {result.binding}\n")
-        self.out.write(f"results written to {args.outdir}\n")
+        self.out.write(f"results written to {outdir}\n")
         return self.EXIT_OK if result.feasible else self.EXIT_INFEASIBLE
+
+    def _run_evaluate(self, scenario: Scenario, args: argparse.Namespace) -> int:
+        result = CoreModel(scenario).evaluate()
+        ResultWriter().write(result, args.outdir, scenario)
+        return self._verdict(scenario, result, args.outdir)
+
+    def _run_capability(self, scenario: Scenario, args: argparse.Namespace) -> int:
+        scn = scenario
+        cap = capability(
+            scn.inlet, scn.design, scn.limits, scn.settings, scn.hot_channel_factors, scn.mission
+        )
+        at_max = dataclasses.replace(scn, demand=Demand(P=cap.result.P))
+        ResultWriter().write(cap.result, args.outdir, at_max)
+        lines = [
+            f"P_max = {cap.P_max / 1e6:.4f} MW (binding: {cap.binding})",
+            f"{cap.evaluations} evaluations",
+            "P [MW]  feasible",
+            *(f"{P / 1e6:10.4f}  {ok}" for P, ok in cap.history),
+        ]
+        (Path(args.outdir) / "capability.txt").write_text("\n".join(lines) + "\n")
+        self.out.write(lines[0] + "\n")
+        return self.EXIT_OK if cap.P_max > 0.0 else self.EXIT_INFEASIBLE
+
+    @staticmethod
+    def _axis(spec: str | None, flag: str) -> SweepAxis:
+        if not spec or "=" not in spec:
+            raise InputError(f"sweep: give {flag} PATH=v1,v2,...")
+        path, _, values = spec.partition("=")
+        try:
+            numbers = tuple(float(v) for v in values.split(",") if v.strip())
+        except ValueError:
+            raise InputError(f"sweep: {flag} values must be numbers: '{values}'") from None
+        return SweepAxis(path.strip(), numbers)
+
+    def _run_sweep(self, scenario: Scenario, args: argparse.Namespace) -> int:
+        x, y = self._axis(args.x, "--x"), self._axis(args.y, "--y")
+        total = len(x.values) * len(y.values)
+
+        def progress(done: int, n: int) -> None:
+            self.err.write(f"\rsweep {done}/{n}")
+            if done == n:
+                self.err.write("\n")
+
+        result = Sweep(scenario, x, y).run(progress=progress)
+        out = Path(args.outdir)
+        out.mkdir(parents=True, exist_ok=True)
+        arrays = {"x": np.array(x.values), "y": np.array(y.values), "feasible": result.feasible}
+        arrays |= result.outputs
+        np.savez(out / "sweep.npz", **arrays)  # type: ignore[arg-type]
+        with (out / "sweep.csv").open("w", newline="") as fh:
+            writer = csv.writer(fh)
+            writer.writerow([x.path, y.path, "feasible", "binding", *result.outputs])
+            for iy, yv in enumerate(y.values):
+                for ix, xv in enumerate(x.values):
+                    values = [f"{g[iy, ix]:.8g}" for g in result.outputs.values()]
+                    writer.writerow(
+                        [xv, yv, result.feasible[iy, ix], result.binding[iy, ix], *values]
+                    )
+        ScenarioFile.save(scenario, out / "scenario.toml", header="base scenario of this sweep")
+        self.out.write(f"sweep of {total} points written to {out}\n")
+        return self.EXIT_OK
+
+    @staticmethod
+    def _bounds(specs: list[str]) -> dict[str, tuple[float, float]]:
+        if not specs:
+            raise InputError("size: give at least one --var PATH=lo:hi")
+        bounds: dict[str, tuple[float, float]] = {}
+        for spec in specs:
+            path, _, rng = spec.partition("=")
+            lo, sep, hi = rng.partition(":")
+            if not sep:
+                raise InputError(f"size: --var needs PATH=lo:hi, got '{spec}'")
+            try:
+                bounds[path.strip()] = (float(lo), float(hi))
+            except ValueError:
+                raise InputError(f"size: bounds must be numbers: '{spec}'") from None
+        return bounds
+
+    def _run_size(self, scenario: Scenario, args: argparse.Namespace) -> int:
+        scn = scenario
+        out = size(
+            [(scn.inlet, scn.demand)],
+            scn.design,
+            self._bounds(args.var),
+            scn.limits,
+            scn.settings,
+            scn.hot_channel_factors,
+            args.objective,
+            scn.mission,
+            n_initial=args.n_initial,
+            max_iter=args.max_iter,
+        )
+        outdir = Path(args.outdir)
+        sized = dataclasses.replace(scn, design=out.design)
+        if out.results:
+            ResultWriter().write(out.results[0], outdir, sized)
+        else:
+            outdir.mkdir(parents=True, exist_ok=True)
+        lines = [
+            ("FEASIBLE" if out.feasible else f"INFEASIBLE: {out.reason}"),
+            f"{args.objective} = {out.objective:.3f} kg",
+            *(f"{k} = {v:.6g}" for k, v in out.variables.items()),
+            f"{len(out.samples)} designs evaluated",
+        ]
+        (outdir / "size.txt").write_text("\n".join(lines) + "\n")
+        self.out.write("; ".join(lines[:3]) + "\n")
+        return self.EXIT_OK if out.feasible else self.EXIT_INFEASIBLE
 
 
 def main(argv: Sequence[str] | None = None) -> int:

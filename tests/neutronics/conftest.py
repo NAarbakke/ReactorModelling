@@ -80,14 +80,5 @@ def build_test_library(fuel_scale: float = 1.0) -> XSLibrary:
 
 
 @pytest.fixture(scope="session")
-def test_library(reference_scenario: Scenario) -> XSLibrary:
-    """The synthetic library, calibrated to k = 1 at θ = 90° on the reference design at 900 K."""
-    raw = build_test_library()
-    model = CoreNeutronics(reference_scenario.design, raw)
-    k90 = model.solve(90.0, model.reference_temperatures(900.0)).k
-    return build_test_library(fuel_scale=1.0 / k90)
-
-
-@pytest.fixture(scope="session")
 def reference_neutronics(reference_scenario: Scenario, test_library: XSLibrary) -> CoreNeutronics:
     return CoreNeutronics(reference_scenario.design, test_library)

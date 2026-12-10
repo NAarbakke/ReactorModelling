@@ -42,6 +42,34 @@ def test_cli_result_reproduces_the_api_result(cli_outdir: Path, api_result: Core
     assert list(data["profiles.labels"]) == api_result.profiles.labels
 
 
+def test_result_npz_carries_the_neutronics_fields(cli_outdir: Path, api_result: CoreResult) -> None:
+    """Spec "Fields": power density, flux per group and fuel temperature on the R-Z mesh; and
+    the drum angle, k and reactivity outputs."""
+    data = np.load(cli_outdir / "result.npz")
+    c, rep = api_result.coupled, api_result.neutronics
+    assert c is not None
+    assert rep is not None
+    shape = c.neutronics.layout.mesh.shape
+    assert data["neutronics.power_density"].shape == shape
+    np.testing.assert_array_equal(data["neutronics.power_density"], c.power_density())
+    assert data["neutronics.flux"].shape == (rep.group_edges_eV.size - 1, *shape)
+    np.testing.assert_array_equal(data["neutronics.T_fuel"], c.temperatures.fuel)
+    assert data["neutronics.r_edges"].size == shape[1] + 1
+    assert data["neutronics.z_edges"].size == shape[0] + 1
+    assert float(data["neutronics.theta_critical_deg"]) == c.theta_deg
+    assert float(data["neutronics.k"]) == c.k
+    assert float(data["neutronics.excess_reactivity_pcm"]) == rep.excess_reactivity_pcm
+    np.testing.assert_array_equal(data["neutronics.leakage_per_group"], rep.leakage_per_group)
+
+
+def test_summary_reports_the_coupled_state(cli_outdir: Path, api_result: CoreResult) -> None:
+    text = (cli_outdir / "summary.txt").read_text()
+    assert api_result.coupled is not None
+    assert f"drum angle {api_result.coupled.theta_deg:.2f} deg" in text
+    assert "shutdown margin" in text
+    assert "temperature coefficient" in text
+
+
 def test_margins_csv_matches_the_result(cli_outdir: Path, api_result: CoreResult) -> None:
     with (cli_outdir / "margins.csv").open() as fh:
         rows = {r["name"]: r for r in csv.DictReader(fh)}

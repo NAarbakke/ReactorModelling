@@ -1,0 +1,32 @@
+# regression record (generated)
+
+library = "endfb80_8g"
+note = "reference scenario, coupled evaluate; written by tools/update_regression.py"
+[values]
+P = 12000000.0
+feasible = "False"
+binding = "excess_reactivity"
+T_fuel_max = 1315.3795898549397
+T0_out_mixed = 876.866982626448
+p0_out_mixed = 1407593.9838063018
+dp0_over_p0 = 0.061604010795798775
+mdot_ring_1 = 5.6397853781487415
+stress_fraction = 0.07280809523067985
+outcome = "critical"
+theta_critical_deg = 169.9105453483109
+k = 0.9999957288488988
+excess_reactivity_pcm = 861.7973963866622
+shutdown_margin_pcm = 7577.881008223148
+alpha_T_pcm_per_K = -0.3951339590243844
+peaking_total = 1.684653749306652
+fissile_mass_kg = 170.80227706722454
+leakage_fraction = 0.19008832315582846
+"margin.T_fuel_max" = 0.26923356119170017
+"margin.T_coating_max" = 0.31042617771071873
+"margin.T_reflector_max" = 0.5019325528519213
+"margin.T_drum_max" = 0.1412630221584849
+"margin.stress_fraction" = 0.8543838095386402
+"margin.mach_max" = 0.7606518198368817
+"margin.dp0_over_p0" = 0.22994986505251533
+"margin.excess_reactivity" = -0.19477503215500683
+"margin.shutdown_margin" = 6.577881008223149
