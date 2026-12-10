@@ -12,7 +12,7 @@ import subprocess
 from dataclasses import dataclass, field
 from functools import cache
 from pathlib import Path
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from reactorcore import __version__
 from reactorcore.errors import ModelWarning
@@ -23,6 +23,10 @@ from reactorcore.th.solution import (
     StructureResult,
     ThermalHydraulicSolution,
 )
+
+if TYPE_CHECKING:  # a runtime import would be circular (modes -> coupling -> results)
+    from reactorcore.coupling.picard import CoupledSolution
+    from reactorcore.coupling.reactivity import NeutronicsReport
 
 __all__ = ["CoreResult", "Margin", "Provenance", "code_version", "find_binding"]
 
@@ -148,7 +152,9 @@ class Provenance:
 class CoreResult:
     """Result of evaluating one design at one operating point.
 
-    Phase 2 fills the thermal-hydraulic parts; the neutronics fields are added in Phase 3.
+    ``converged``, ``iterations`` and ``residual_history`` describe the Picard iteration when the
+    power shape is coupled (history: relative power-shape change per iteration), and the flow
+    split otherwise.
 
     Attributes
     ----------
@@ -173,6 +179,11 @@ class CoreResult:
     provenance : Provenance
     th : ThermalHydraulicSolution or None
         The full thermal-hydraulic solution (None if there was nothing to solve, e.g. zero flow).
+    coupled : CoupledSolution or None
+        The coupled state: power density, flux per group and temperature fields, drum angle and
+        Picard history. None with the prescribed power shape.
+    neutronics : NeutronicsReport or None
+        Reactivity margins, coefficients, peaking, fuel inventory and leakage of the coupled state.
     """
 
     P: float
@@ -188,6 +199,8 @@ class CoreResult:
     warnings: list[ModelWarning]
     provenance: Provenance
     th: ThermalHydraulicSolution | None = None
+    coupled: CoupledSolution | None = None
+    neutronics: NeutronicsReport | None = None
 
     def _solved(self) -> ThermalHydraulicSolution:
         if self.th is None:

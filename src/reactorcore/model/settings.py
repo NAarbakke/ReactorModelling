@@ -19,6 +19,11 @@ class SolverSettings:
     ----------
     fidelity : {"fast", "full"}
         "fast" = 2D R-Z diffusion. "full" (3D) is Phase 6.
+    power_shape : {"coupled", "prescribed"}
+        "coupled" (default) iterates neutronics and thermal-hydraulics to a critical state.
+        "prescribed" uses the Phase 2 J0 cos shape with no neutronics (thermal studies only).
+    xs_library : str
+        Id of the bundled cross-section library (``data/xs/<id>.npz``).
     n_rings : int
         Number of radial thermal-hydraulic rings (plus one hot channel).
     n_axial : int
@@ -34,7 +39,7 @@ class SolverSettings:
     max_iter : int
         Maximum number of Picard iterations.
     relax : float
-        Under-relaxation factor on the power shape, in (0, 1].
+        Starting under-relaxation factor on the power shape, in (0, 1] (then adapted by Aitken).
     smooth_transition : bool
         Use a C¹ smoothstep instead of Gnielinski's linear laminar–turbulent blend (plan issue 3).
     stress_model : {"generalised_plane_strain", "plane_strain"}
@@ -47,6 +52,8 @@ class SolverSettings:
     """
 
     fidelity: Literal["fast", "full"] = "fast"
+    power_shape: Literal["coupled", "prescribed"] = "coupled"
+    xs_library: str = "endfb80_8g"
     n_rings: int = 6
     n_axial: int = 60
     nr_neutronics: int = 40
@@ -74,5 +81,9 @@ class SolverSettings:
             "neutronics_cache_dT",
         ):
             Check.positive(f"settings.{name}", getattr(self, name))
+        if self.power_shape not in ("coupled", "prescribed"):
+            raise InputError("settings.power_shape must be 'coupled' or 'prescribed'")
+        if not self.xs_library.strip():
+            raise InputError("settings.xs_library must not be empty")
         if not 0.0 < self.relax <= 1.0:
             raise InputError("settings.relax must be in (0, 1]")

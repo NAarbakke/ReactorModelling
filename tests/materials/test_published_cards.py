@@ -119,7 +119,9 @@ def test_fuel_is_selectable_and_uo2_runs_hotter_with_higher_stress(
             reference_scenario.design,
             fuel=dataclasses.replace(reference_scenario.design.fuel, material=fuel),
         )
-        results[fuel] = CoreModel(dataclasses.replace(reference_scenario, design=design)).evaluate()
+        settings = dataclasses.replace(reference_scenario.settings, power_shape="prescribed")
+        scn = dataclasses.replace(reference_scenario, design=design, settings=settings)
+        results[fuel] = CoreModel(scn).evaluate()
     un, uo2 = results["un"].margins, results["uo2"].margins
     assert uo2["T_fuel_max"].value > un["T_fuel_max"].value
     assert uo2["stress_fraction"].value > 5 * un["stress_fraction"].value

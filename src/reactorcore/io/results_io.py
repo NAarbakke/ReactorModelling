@@ -3,6 +3,8 @@
 Files (plan §5):
 
 * ``result.npz``: every array, with dotted keys (``profiles.T_fuel_max``, ``exit.T0_rings`` ...);
+  with the coupled power shape also the R-Z fields and the neutronics outputs
+  (``neutronics.power_density``, ``neutronics.flux``, ``neutronics.T_fuel`` ...);
 * ``margins.csv``: one row per limit;
 * ``profiles.csv``: long format, one row per channel and axial node;
 * ``summary.txt``: a human-readable summary;
@@ -119,6 +121,29 @@ class ResultWriter:
         data["bypass.T_surface_max"] = np.array(th.bypass.T_surface_max)
         data["tau_thermal"] = np.array(th.tau_thermal)
         data["energy_absorbed"] = np.array(th.energy_absorbed)
+        data.update(ResultWriter.neutronics_arrays(result))
+        return data
+
+    @staticmethod
+    def neutronics_arrays(result: CoreResult) -> dict[str, np.ndarray]:
+        """R-Z fields and neutronics outputs of a coupled result (empty otherwise)."""
+        c, rep = result.coupled, result.neutronics
+        if c is None or rep is None:
+            return {}
+        mesh = c.neutronics.layout.mesh
+        data = {
+            "neutronics.r_edges": mesh.r_edges,
+            "neutronics.z_edges": mesh.z_edges,
+            "neutronics.power_density": c.power_density(),
+            "neutronics.flux": c.neutronics.flux,
+            "neutronics.T_fuel": c.temperatures.fuel,
+            "neutronics.T_structure": c.temperatures.structure,
+            "neutronics.k": np.array(c.k),
+            "neutronics.outcome": np.array(c.outcome),
+            "neutronics.picard_iterations": np.array(c.iterations),
+        }
+        for name, value in vars(rep).items():
+            data[f"neutronics.{name}"] = np.asarray(value)
         return data
 
     def write_npz(self, result: CoreResult, path: Path) -> Path:
@@ -199,6 +224,8 @@ class SummaryText:
         ]
         if r.th is not None:
             lines += self._solution_lines()
+        if r.neutronics is not None:
+            lines += self._neutronics_lines()
         lines += ["", "Margins", self._margin_table()]
         if r.warnings:
             lines += ["", "Warnings"]
@@ -233,6 +260,28 @@ class SummaryText:
             f"thermal time constant {th.tau_thermal:.3f} s; "
             f"peaking radial {th.peaking_radial:.3f}, axial {th.peaking_axial:.3f}",
             f"choked: {th.choked} {th.choke_location}",
+        ]
+
+    def _neutronics_lines(self) -> list[str]:
+        c, rep = self.r.coupled, self.r.neutronics
+        assert c is not None
+        assert rep is not None
+        leak = " ".join(f"{x:.3g}" for x in rep.leakage_per_group)
+        return [
+            "",
+            "Neutronics (coupled)",
+            f"outcome {c.outcome}: drum angle {c.theta_deg:.2f} deg, k = {c.k:.5f} "
+            f"({c.iterations} Picard iterations, converged = {c.converged})",
+            f"hot excess reactivity {rep.excess_reactivity_pcm:.0f} pcm (drums out, "
+            f"k = {rep.k_hot_drums_out:.5f})",
+            f"cold shutdown margin {rep.shutdown_margin_pcm:.0f} pcm (drums in, "
+            f"k = {rep.k_cold_shutdown:.5f})",
+            f"temperature defect {rep.temperature_defect_pcm:.0f} pcm; temperature coefficient "
+            f"{rep.alpha_T_pcm_per_K:.3f} pcm/K (fuel {rep.alpha_fuel_pcm_per_K:.3f} pcm/K)",
+            f"peaking radial {rep.peaking_radial:.3f}, axial {rep.peaking_axial:.3f}, "
+            f"total {rep.peaking_total:.3f}",
+            f"fuel mass {rep.fuel_mass_kg:.1f} kg, U-235 {rep.fissile_mass_kg:.1f} kg",
+            f"leakage {rep.leakage_fraction:.1%} of production; per group [n/s]: {leak}",
         ]
 
     def _margin_table(self) -> str:

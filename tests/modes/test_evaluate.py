@@ -25,6 +25,13 @@ PHASE2_MARGINS = {
 
 
 @pytest.fixture(scope="module")
+def reference_scenario(reference_scenario: Scenario) -> Scenario:
+    """Thermal-hydraulic tests: the Phase 2 prescribed power shape, no neutronics."""
+    settings = dataclasses.replace(reference_scenario.settings, power_shape="prescribed")
+    return dataclasses.replace(reference_scenario, settings=settings)
+
+
+@pytest.fixture(scope="module")
 def reference_result(reference_scenario: Scenario) -> CoreResult:
     return CoreModel(reference_scenario).evaluate()
 
