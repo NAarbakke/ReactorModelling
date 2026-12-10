@@ -36,6 +36,10 @@ line-length = 100
 target-version = "py311"
 src = ["src", "tests"]
 
+[tool.ruff.lint.per-file-ignores]
+# Drawing code: long annotation f-strings read better unbroken.
+"src/reactorcore/viz/*" = ["E501"]
+
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "N", "NPY", "RUF", "SIM"]
 # Physics notation uses capitals (T0, P, L, D_core) and Greek letters by design.
