@@ -70,11 +70,14 @@ def test_a_design_infeasible_at_any_power_reports_zero(reference_scenario: Scena
 
 @pytest.mark.slow
 def test_capability_coupled(reference_scenario: Scenario, test_library: XSLibrary) -> None:
+    """Thermal limits only: the synthetic library's drums are too weak for the 1 % shutdown margin
+    at any power (capability then correctly returns 0)."""
     scn = reference_scenario
+    limits = dataclasses.replace(scn.limits, excess_reactivity_min=None, shutdown_margin_min=None)
     out = capability(
         scn.inlet,
         scn.design,
-        scn.limits,
+        limits,
         scn.settings,
         scn.hot_channel_factors,
         library=test_library,
