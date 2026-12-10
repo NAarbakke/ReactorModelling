@@ -17,3 +17,6 @@ results/
 
 # Nuclear data libraries (large; downloaded by tools/get_nuclear_data.sh)
 nuclear_data/
+
+# git worktrees for parallel phase work
+.worktrees/
