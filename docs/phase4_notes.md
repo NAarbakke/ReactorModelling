@@ -86,7 +86,7 @@ Status: complete, awaiting review (2026-12-10).
 
 | quantity | value |
 |---|---|
-| critical drum angle (hot) | 169.9° |
+| critical drum angle (hot) | 144.4° (169.9° with the cosine drum blend) |
 | Picard iterations | 4 |
 | hot excess reactivity | 862 pcm |
 | cold shutdown margin | 7 578 pcm |
@@ -101,7 +101,8 @@ Status: complete, awaiting review (2026-12-10).
 
 The excess-reactivity verdict is a diffusion artefact of the size of the Phase 3c cross-check gap:
 OpenMC gives about 5 % excess for the same design. See the Phase 3 notes for the drum-worth and
-edge-spike errors behind it.
+edge-spike errors behind it. Since the drum weight curve (Phase 3 notes), the critical angle
+follows OpenMC's worth curve; excess and shutdown margin are end-point values and do not change.
 
 ## Performance
 
@@ -139,7 +140,7 @@ which is the case that matters for sweeps and the interactive site.
 
 1. **Performance:** which of the options above to take (Numba needs your approval)?
 2. **Reactivity limits in diffusion** are pessimistic by about the cross-check gap (Phase 3
-   notes, open questions 1-2). Fix the drum model first (worth curve from OpenMC), or carry the
-   bias as an uncertainty margin?
+   notes, open questions 1-2). The worth curve is now calibrated; the total worth and the
+   drums-out k are still low. Calibrate those too, or carry the bias as an uncertainty margin?
 3. **Burnup allowance** is a placeholder (α_BU = 0.5 × 1.2 g/MWd). Keep it until Phase 6, or would
    you like a different value?

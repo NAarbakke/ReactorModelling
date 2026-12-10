@@ -7,9 +7,13 @@ fit inside the reflector.
 
 from __future__ import annotations
 
+import itertools
 import math
 from dataclasses import dataclass, field
 from typing import Literal
+
+import numpy as np
+from scipy.interpolate import PchipInterpolator
 
 from reactorcore.errors import InputError
 from reactorcore.model.checks import LENGTH_TOLERANCE, Check
@@ -20,6 +24,7 @@ __all__ = [
     "Bypass",
     "ChannelLattice",
     "CoreDesign",
+    "DrumWeightCurve",
     "Drums",
     "FuelSpec",
     "RadialReflector",
@@ -183,6 +188,53 @@ class AxialReflector:
 
 
 @dataclass(frozen=True, slots=True)
+class DrumWeightCurve:
+    """Blend weight w(θ) of the smeared drum model, tabulated instead of (1 − cos θ)/2.
+
+    The diffusion layout smears each drum into two half-rings and blends the absorber between them
+    with w: w = 0 puts it in the inner half (facing the core), w = 1 in the outer half. A table
+    calibrated against OpenMC (``tools/drum_worth_curve.py``) makes the diffusion worth curve
+    follow the explicit drums' S-curve. It fixes the shape of the curve, not the total worth.
+
+    Interpolation is monotone cubic (PCHIP): smooth in θ, and never overshoots the table.
+
+    Attributes
+    ----------
+    theta_deg : tuple of float
+        Angles [deg], strictly increasing from 0 to 180.
+    weight : tuple of float
+        w at those angles: 0 at 0°, 1 at 180°, non-decreasing.
+    source : str
+        How the table was obtained (design, library, OpenMC statistics).
+    """
+
+    theta_deg: tuple[float, ...]
+    weight: tuple[float, ...]
+    source: str
+
+    def __post_init__(self) -> None:
+        t, w = self.theta_deg, self.weight
+        if len(t) != len(w) or len(t) < 2:
+            raise InputError("drums.weight_curve: theta_deg and weight need the same length (>= 2)")
+        if t[0] != 0.0 or t[-1] != 180.0:
+            raise InputError("drums.weight_curve: theta_deg must run from 0° to 180°")
+        if any(b <= a for a, b in itertools.pairwise(t)):
+            raise InputError("drums.weight_curve: theta_deg must be strictly increasing")
+        if w[0] != 0.0 or w[-1] != 1.0:
+            raise InputError("drums.weight_curve: need w(0°) = 0 and w(180°) = 1")
+        if any(b < a for a, b in itertools.pairwise(w)) or min(w) < 0.0 or max(w) > 1.0:
+            raise InputError("drums.weight_curve: weight must be non-decreasing within [0, 1]")
+        if not self.source.strip():
+            raise InputError("drums.weight_curve: give a source")
+
+    def __call__(self, theta_deg: float) -> float:
+        """w at ``theta_deg`` (clamped to [0°, 180°])."""
+        theta = min(max(float(theta_deg), 0.0), 180.0)
+        curve = PchipInterpolator(np.asarray(self.theta_deg), np.asarray(self.weight))
+        return float(np.clip(curve(theta), 0.0, 1.0))
+
+
+@dataclass(frozen=True, slots=True)
 class Drums:
     """Control drums in the radial reflector, all at one common angle.
 
@@ -207,6 +259,9 @@ class Drums:
     absorber_thickness : float, optional
         Radial thickness of the absorber layer on the drum surface [m]. Default: 0.2 × radius
         (illustrative). The drum body is the radial reflector material.
+    weight_curve : DrumWeightCurve, optional
+        Tabulated blend weight of the smeared drums in the diffusion model. Default: the cosine
+        blend (1 − cos θ)/2. The OpenMC model always has explicit drums.
     """
 
     n: int
@@ -216,6 +271,7 @@ class Drums:
     theta_deg: float = 90.0
     center_radius: float | None = None
     absorber_thickness: float | None = None
+    weight_curve: DrumWeightCurve | None = None
 
     def __post_init__(self) -> None:
         if self.n < 1:

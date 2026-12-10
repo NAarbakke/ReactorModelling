@@ -24,7 +24,8 @@ Every zone carries a cross-section region (:mod:`.regions`): each material in it
 library's constants for that region, so the fuel edge ring and the reflector parts get the
 spectrum they see in the OpenMC model. The rod absorber is always in the ``rods`` region.
 
-Drum weight (plan issue 11): composition(θ) = (1 − w) · c_in + w · c_out, w(θ) = (1 − cos θ)/2.
+Drum weight (plan issue 11): composition(θ) = (1 − w) · c_in + w · c_out, w(θ) = (1 − cos θ)/2, or
+the design's tabulated ``drums.weight_curve`` (calibrated against OpenMC) when it has one.
 Outer boundaries are vacuum (Marshak) on the reflector surfaces; the axis is symmetric.
 """
 
@@ -40,7 +41,7 @@ import numpy.typing as npt
 from reactorcore.errors import ModelWarning, Severity, WarningCode
 from reactorcore.geometry.core_geometry import CoreGeometry
 from reactorcore.geometry.mesh import StructuredMesh, edges_for_zones
-from reactorcore.model.design import CoreDesign
+from reactorcore.model.design import CoreDesign, DrumWeightCurve
 from reactorcore.model.settings import SolverSettings
 from reactorcore.model.shapes import Rectangular, Round
 from reactorcore.neutronics.regions import XSRegions
@@ -50,8 +51,13 @@ __all__ = ["CoreNeutronicsLayout", "Zone", "drum_weight"]
 FloatArray = npt.NDArray[np.float64]
 
 
-def drum_weight(theta_deg: float) -> float:
-    """w(θ) = (1 − cos θ)/2: 0 with the absorber facing the core, 1 facing out."""
+def drum_weight(theta_deg: float, curve: DrumWeightCurve | None = None) -> float:
+    """Drum blend weight: 0 with the absorber facing the core, 1 facing out.
+
+    ``curve`` (tabulated, calibrated against OpenMC) when given, else (1 − cos θ)/2.
+    """
+    if curve is not None:
+        return curve(theta_deg)
     return 0.5 * (1.0 - math.cos(math.radians(theta_deg)))
 
 
@@ -90,10 +96,10 @@ class Zone:
         """Cross-section region of ``material`` in this zone (see :mod:`.regions`)."""
         return self.material_regions.get(material, self.region)
 
-    def composition_at(self, theta_deg: float) -> dict[str, float]:
+    def composition_at(self, w: float) -> dict[str, float]:
+        """Composition at drum blend weight ``w`` (see :func:`drum_weight`)."""
         if self.composition_out is None:
             return dict(self.composition)
-        w = drum_weight(theta_deg)
         keys = set(self.composition) | set(self.composition_out)
         return {
             m: (1 - w) * self.composition.get(m, 0.0) + w * self.composition_out.get(m, 0.0)
@@ -117,6 +123,8 @@ class CoreNeutronicsLayout:
     regions : XSRegions
         Cross-section regions (fuel rings); every zone carries its region name.
     warnings : list of ModelWarning
+    drum_curve : DrumWeightCurve, optional
+        Tabulated drum blend weight (default: the cosine blend).
     """
 
     mesh: StructuredMesh
@@ -130,6 +138,7 @@ class CoreNeutronicsLayout:
     fuel_enrichment: float
     regions: XSRegions
     warnings: list[ModelWarning] = field(default_factory=list)
+    drum_curve: DrumWeightCurve | None = None
 
     # --- construction -----------------------------------------------------------------------
     @classmethod
@@ -323,6 +332,7 @@ class CoreNeutronicsLayout:
             design.fuel.enrichment,
             regions,
             warnings,
+            design.drums.weight_curve if design.drums is not None else None,
         )
 
     #: Largest rod-channel volume fraction in the smeared rod ring. Diffusion cannot represent a
@@ -401,7 +411,8 @@ class CoreNeutronicsLayout:
 
     def fractions(self, theta_deg: float) -> dict[str, FloatArray]:
         """Volume fraction of each material in every cell, shape (nz, nr), at drum angle θ."""
-        per_zone = [z.composition_at(theta_deg) for z in self.zones]
+        w = drum_weight(theta_deg, self.drum_curve)
+        per_zone = [z.composition_at(w) for z in self.zones]
         out: dict[str, FloatArray] = {}
         for m in self.materials:
             table = np.array([c.get(m, 0.0) for c in per_zone])

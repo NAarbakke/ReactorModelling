@@ -97,10 +97,11 @@ What this says:
     thermalised neutrons than the 10 cm reflector did. The diffusion edge ring now shows an
     upturn, but a 1.5 cm region with 8-group constants cannot resolve a spike that is about 1 cm
     wide. Peaking is under-predicted by 0.6-0.9 with the drums out.
-  * **Drum S-curve.** OpenMC gains 5 370 pcm from 0° to 90°, half its total worth; diffusion
-    gains 1 700 pcm. The smeared drum blends the absorber with w(θ) = (1 − cos θ)/2 in two
-    half-rings, which puts too little of the worth in the first half-turn. The explicit B4C sector
-    turning away from the core uncovers the reflector much sooner than the blend does.
+  * **Drum worth curve.** OpenMC gains 5 370 pcm from 0° to 90°, half its total worth, so its
+    curve follows the cosine shape (1 − cos θ)/2 closely. Diffusion gains only 1 700 pcm there.
+    The smeared absorber is far more effective in the inner half-ring than in the outer one, so
+    the linear blend between them puts too little of the worth in the first half-turn. Fixed by
+    the calibrated weight curve (below).
 * **The axial shape agrees** within about 1 % except in the end centimetre next to each axial
   reflector, where OpenMC also spikes.
 
@@ -110,12 +111,31 @@ Per the spec these are reported, not tuned. Options are in the open questions.
 reflector, and diffusion under-predicts its power by up to 40 % with the drums out. Peak fuel
 temperatures from diffusion shapes are non-conservative at the edge.
 
+## Drum weight curve (after Phase 4)
+
+`drums.weight_curve` tabulates the blend weight w(θ) of the smeared drums (monotone cubic
+interpolation). `tools/drum_worth_curve.py` calibrates it. It runs OpenMC at 30°, 60°, 120° and
+150° (20 000 × 100 active batches, ±60 pcm) and reuses the cross-check's 0°, 90° and 180°. For
+each angle it then finds the w at which diffusion has OpenMC's fraction of the total worth. This
+is a calibration to OpenMC, and it fixes only the shape: the end points, and so the total worth,
+excess reactivity and shutdown margin, are unchanged.
+
+| θ [°] | 0 | 30 | 60 | 90 | 120 | 150 | 180 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| k OpenMC | 0.9392 | 0.9467 | 0.9668 | 0.9929 | 1.0208 | 1.0436 | 1.0525 |
+| worth fraction OpenMC | 0 | 0.07 | 0.27 | 0.50 | 0.74 | 0.93 | 1 |
+| worth fraction diffusion, cosine blend | 0 | 0.02 | 0.10 | 0.23 | 0.42 | 0.68 | 1 |
+| w fitted (cosine: 0, 0.07, 0.25, 0.5, 0.75, 0.93, 1) | 0 | 0.191 | 0.562 | 0.827 | 0.958 | 0.995 | 1 |
+| Δρ diffusion − OpenMC with the curve [pcm] | −1 250 | −1 460 | −2 011 | −2 692 | −3 380 | −3 911 | −4 119 |
+
+The error now grows smoothly with θ (it was −5 065 pcm at 90°): what is left is the 25 % low total
+worth and the edge spike. The curve belongs to this design: recalibrate it after changing the
+drums or the reflector a lot.
+
 ## Open questions
 
-1. **Drum model.** Replace the cosine blend w(θ) with a worth curve tabulated from OpenMC
-   (k at a few angles, all on the same model). This is cheap and fixes the S-curve, but it is a
-   calibration to OpenMC rather than physics. Alternatives: a 3D model with explicit drums
-   (Phase 6), or a finer azimuthal treatment.
+1. **Total drum worth** is 25 % low in diffusion even with the curve. Options: a worth scale
+   factor from OpenMC, which is a further calibration, or a 3D model with explicit drums (Phase 6).
 2. **Edge spike.** Options: (a) more fuel regions near the edge (0.5 cm rings), (b) more groups in
    the thermal and epithermal range, (c) a hot-channel factor on the edge row from the OpenMC
    peaking, (d) accept and report it as model uncertainty (the current position).
