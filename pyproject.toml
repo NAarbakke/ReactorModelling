@@ -12,10 +12,10 @@ dependencies = ["numpy>=1.26", "scipy>=1.11"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.5", "mypy>=1.10", "pre-commit>=3"]
-# Approval pending (see docs/phase0_plan.md §6):
-# plot = ["matplotlib>=3.8"]
-# ref = ["CoolProp>=6.6"]          # optional air-property reference tests only
-# openmc: install via conda; used only by tools/generate_xs.py, never at runtime
+plot = ["matplotlib>=3.8"]          # schematics and result plots (reactorcore.viz)
+ref = ["CoolProp>=6.6"]            # air-property reference tests only
+# openmc: not on PyPI; install from conda-forge into a separate environment. Used only by
+# tools/generate_xs.py and the openmc-marked cross-check tests, never at runtime.
 
 [project.scripts]
 reactorcore = "reactorcore.cli:main"

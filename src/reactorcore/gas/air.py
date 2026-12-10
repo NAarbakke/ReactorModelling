@@ -9,7 +9,7 @@ from reactorcore.errors import ModelWarning, Severity, WarningCode
 from reactorcore.gas.base import P_REF, FloatArray
 from reactorcore.gas.composition import DRY_AIR, GasComposition
 from reactorcore.gas.nasa7 import R_UNIVERSAL, SPECIES, Nasa7Polynomial
-from reactorcore.gas.transport import SUTHERLAND_AIR_K, SUTHERLAND_AIR_MU, SutherlandLaw
+from reactorcore.gas.transport import TransportLaw, air_transport_fits
 
 __all__ = ["T_DISSOCIATION_WARN", "ThermallyPerfectMixture", "air"]
 
@@ -30,19 +30,20 @@ class ThermallyPerfectMixture:
     ----------
     composition : GasComposition
         Mole fractions. Default: dry air.
-    mu_law, k_law : SutherlandLaw
-        Viscosity and conductivity fits.
+    mu_law, k_law : TransportLaw, optional
+        Viscosity and conductivity. Default: fits to Lemmon & Jacobsen (2004).
     """
 
     def __init__(
         self,
         composition: GasComposition = DRY_AIR,
-        mu_law: SutherlandLaw = SUTHERLAND_AIR_MU,
-        k_law: SutherlandLaw = SUTHERLAND_AIR_K,
+        mu_law: TransportLaw | None = None,
+        k_law: TransportLaw | None = None,
     ) -> None:
         self.composition = composition
-        self.mu_law = mu_law
-        self.k_law = k_law
+        default_mu, default_k = air_transport_fits()
+        self.mu_law: TransportLaw = mu_law if mu_law is not None else default_mu
+        self.k_law: TransportLaw = k_law if k_law is not None else default_k
         species = [SPECIES[s] for s in composition.species]
         x = list(composition.mole_fractions)
         self._poly = Nasa7Polynomial.weighted_sum([sp.polynomial() for sp in species], x)
@@ -131,11 +132,11 @@ class ThermallyPerfectMixture:
 
     # --- transport ------------------------------------------------------------------------
     def mu(self, T: npt.ArrayLike) -> FloatArray:
-        """Dynamic viscosity [Pa·s] (Sutherland, air)."""
+        """Dynamic viscosity [Pa·s]."""
         return self.mu_law(T)
 
     def k(self, T: npt.ArrayLike) -> FloatArray:
-        """Thermal conductivity [W/(m·K)] (Sutherland, air)."""
+        """Thermal conductivity [W/(m·K)]."""
         return self.k_law(T)
 
     def Pr(self, T: npt.ArrayLike) -> FloatArray:

@@ -43,11 +43,11 @@ from reactorcore.io import ScenarioFile
 from reactorcore.modes import CoreModel, evaluate
 
 scenario = ScenarioFile.load(ScenarioFile.reference_path())
-result = CoreModel(scenario).evaluate()          # or evaluate(inlet, demand, design, limits, ...)
-result.feasible, result.binding                  # feasibility and the binding limit
-result.margins["T_fuel_max"]                     # value, limit, margin, location
-result.exit.mixed.T0, result.exit.dp0_over_p0    # mixed-out exit state
-result.profiles.T_fuel_max                       # (n_rings + 1, n_z); last row = hot channel
+result = CoreModel(scenario).evaluate()  # or evaluate(inlet, demand, design, limits, ...)
+result.feasible, result.binding  # feasibility and the binding limit
+result.margins["T_fuel_max"]  # value, limit, margin, location
+result.exit.mixed.T0, result.exit.dp0_over_p0  # mixed-out exit state
+result.profiles.T_fuel_max  # (n_rings + 1, n_z); last row = hot channel
 ```
 
 ```python
