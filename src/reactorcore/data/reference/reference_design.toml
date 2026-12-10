@@ -9,6 +9,10 @@
 #   P = 12 MW, mdot = 40 kg/s (15 % bypass), p0 = 1.5 MPa, T0_in = 600 K
 #   -> hot-channel fuel peak ~1260 K, mixed exit T0 ~880 K, dp0/p0 ~5.5 %
 #   hex lattice, d = 3.0 mm, p = 4.5 mm -> void fraction 0.387, 10,651 channels, Re ~ 3-6e4
+#
+# Neutronics (Phase 3c, OpenMC at 1000 K): with 19.75 % enrichment and a 10 cm reflector the core
+# could not reach criticality (k = 0.83-0.88). Chosen fix (user, option D): 25 % enrichment, 15 cm
+# radial / 12 cm axial BeO reflector, 6 cm drums -> k = 0.938 drums in, 1.050 drums out.
 
 schema_version = 1
 name = "reference"
@@ -46,23 +50,22 @@ border_width = 0.005            # m
 
 [design.fuel]
 material = "un"
-enrichment = 0.1975
-enrichment_cap = 0.20
+enrichment = 0.25               # U-235 atom fraction; a free study variable (no grade cap)
 coating_material = "sic"
 coating_thickness = 5.0e-5      # m (50 um)
 
 [design.radial_reflector]
 material = "beo"
-thickness = 0.10                # m
+thickness = 0.15                # m
 
 [design.axial_reflector]
 material = "beo"
-thickness_inlet = 0.08          # m
-thickness_outlet = 0.08         # m
+thickness_inlet = 0.12          # m
+thickness_outlet = 0.12         # m
 
 [design.drums]
 n = 12
-radius = 0.04                   # m
+radius = 0.06                   # m
 absorber_arc_deg = 120.0
 absorber_material = "b4c"
 theta_deg = 90.0

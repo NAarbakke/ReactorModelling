@@ -3,39 +3,120 @@
 id = "endfb80_8g"
 group_edges_eV = [20000000.0, 2231000.0, 821000.0, 111000.0, 9119.0, 335.5, 4.0, 0.625, 1e-05]
 [metadata]
-generator = "tools/generate_xs.py (openmc.mgxs, material domains)"
+regions = "per material and region (reactorcore.neutronics.regions)"
+generator = "tools/generate_xs.py (openmc.mgxs, region material domains)"
 openmc_version = "0.16.0"
 nuclear_data = "endfb-viii.0-hdf5"
 design = ""
 drum_theta_deg = 90.0
+rod_insertion_m = 0.0
 particles = 20000
-batches = 150
-inactive = 50
+batches = 120
+inactive = 40
 placeholder = false
 scenario = "reference"
 
 [metadata.k_eff]
-"T600_e0.1000" = 0.6313842701520817
-"T900_e0.1000" = 0.6283217544167636
-"T1200_e0.1000" = 0.6253296733569316
-"T1500_e0.1000" = 0.6245713879160164
-"T600_e0.1500" = 0.7597781409890885
-"T900_e0.1500" = 0.7574343488231227
-"T1200_e0.1500" = 0.7553338884712327
-"T1500_e0.1500" = 0.7548990844024355
-"T600_e0.1975" = 0.8607283280320815
-"T900_e0.1975" = 0.8567807287651996
-"T1200_e0.1975" = 0.8565047612255081
-"T1500_e0.1975" = 0.8555250106597649
+"T600_e0.0500" = 0.49713395564413065
+"T900_e0.0500" = 0.49340768916530353
+"T1200_e0.0500" = 0.49094280709050747
+"T1500_e0.0500" = 0.4890241662042998
+"T600_e0.1000" = 0.6695101292315618
+"T900_e0.1000" = 0.6670464077195564
+"T1200_e0.1000" = 0.6639304458282081
+"T1500_e0.1000" = 0.6630672616633536
+"T600_e0.1975" = 0.9012689271588905
+"T900_e0.1975" = 0.8986203433333344
+"T1200_e0.1975" = 0.8968017030406628
+"T1500_e0.1975" = 0.8966954945658729
+"T600_e0.2500" = 0.994943485998899
+"T900_e0.2500" = 0.9924262123540607
+"T1200_e0.2500" = 0.9912912603437664
+"T1500_e0.2500" = 0.9908288497505704
+"T600_e0.3000" = 1.0706555291008688
+"T900_e0.3000" = 1.0691410120095035
+"T1200_e0.3000" = 1.069130808196456
+"T1500_e0.3000" = 1.0676386926279497
+"T600_e0.5000" = 1.297660041589954
+"T900_e0.5000" = 1.2966208024618697
+"T1200_e0.5000" = 1.2950016881146234
+"T1500_e0.5000" = 1.2960070845756715
+"T600_e0.7000" = 1.450894551018243
+"T900_e0.7000" = 1.4510373298180979
+"T1200_e0.7000" = 1.4485164020442007
+"T1500_e0.7000" = 1.4497558595607456
+"T600_e0.9300" = 1.5783652856772616
+"T900_e0.9300" = 1.5789843721417705
+"T1200_e0.9300" = 1.5774489109592496
+"T1500_e0.9300" = 1.5786727837810954
 
-[materials.b4c]
+[materials."un@fuel_0"]
+temperatures_K = [600.0, 900.0, 1200.0, 1500.0]
+enrichments = [0.05, 0.1, 0.1975, 0.25, 0.3, 0.5, 0.7, 0.93]
+density_ref = 13601.1
+card_version = "1.0"
+
+[materials."sic@fuel_0"]
+temperatures_K = [600.0, 900.0, 1200.0, 1500.0]
+density_ref = 3216.0
+card_version = "1.0"
+
+[materials."un@fuel_1"]
+temperatures_K = [600.0, 900.0, 1200.0, 1500.0]
+enrichments = [0.05, 0.1, 0.1975, 0.25, 0.3, 0.5, 0.7, 0.93]
+density_ref = 13601.1
+card_version = "1.0"
+
+[materials."sic@fuel_1"]
+temperatures_K = [600.0, 900.0, 1200.0, 1500.0]
+density_ref = 3216.0
+card_version = "1.0"
+
+[materials."un@fuel_2"]
+temperatures_K = [600.0, 900.0, 1200.0, 1500.0]
+enrichments = [0.05, 0.1, 0.1975, 0.25, 0.3, 0.5, 0.7, 0.93]
+density_ref = 13601.1
+card_version = "1.0"
+
+[materials."sic@fuel_2"]
+temperatures_K = [600.0, 900.0, 1200.0, 1500.0]
+density_ref = 3216.0
+card_version = "1.0"
+
+[materials."sic@border"]
+temperatures_K = [600.0, 900.0, 1200.0, 1500.0]
+density_ref = 3216.0
+card_version = "1.0"
+
+[materials."beo@axial"]
+temperatures_K = [600.0, 900.0, 1200.0, 1500.0]
+density_ref = 3008.0
+card_version = "1.0"
+
+[materials."beo@reflector_inner"]
+temperatures_K = [600.0, 900.0, 1200.0, 1500.0]
+density_ref = 3008.0
+card_version = "1.0"
+
+[materials."beo@drums"]
+temperatures_K = [600.0, 900.0, 1200.0, 1500.0]
+density_ref = 3008.0
+card_version = "1.0"
+
+[materials."beo@reflector_outer"]
+temperatures_K = [600.0, 900.0, 1200.0, 1500.0]
+density_ref = 3008.0
+card_version = "1.0"
+
+[materials."b4c@drums"]
 temperatures_K = [600.0, 900.0, 1200.0, 1500.0]
 density_ref = 2440.0
 card_version = "1.0"
 
-[materials.beo]
+[materials.un]
 temperatures_K = [600.0, 900.0, 1200.0, 1500.0]
-density_ref = 3008.0
+enrichments = [0.05, 0.1, 0.1975, 0.25, 0.3, 0.5, 0.7, 0.93]
+density_ref = 13601.1
 card_version = "1.0"
 
 [materials.sic]
@@ -43,8 +124,12 @@ temperatures_K = [600.0, 900.0, 1200.0, 1500.0]
 density_ref = 3216.0
 card_version = "1.0"
 
-[materials.un]
+[materials.beo]
 temperatures_K = [600.0, 900.0, 1200.0, 1500.0]
-enrichments = [0.1, 0.15, 0.1975]
-density_ref = 13601.1
+density_ref = 3008.0
+card_version = "1.0"
+
+[materials.b4c]
+temperatures_K = [600.0, 900.0, 1200.0, 1500.0]
+density_ref = 2440.0
 card_version = "1.0"

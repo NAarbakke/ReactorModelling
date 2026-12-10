@@ -11,10 +11,17 @@ Geometry (all lengths from the design; OpenMC works in cm):
 * radial reflector ``R_core < r < R_out`` over the full height, holding the drums: cylinders of
   reflector material with an absorber sector of angular width ``absorber_arc_deg`` and radial
   thickness ``t_absorber`` on the rim, facing the core axis at θ = 0° and rotated by θ.
+* control rods: ``count`` holes of the rod radius on the rod ring, through the whole height
+  (both axial reflectors included, as in the diffusion layout). Each is filled with the absorber
+  from ``z = L − insertion_depth`` to the top (rods enter from the outlet end) and empty below.
 * vacuum outside ``r = R_out`` and the axial reflector faces.
 
+Every material is cloned per cross-section region (:class:`XSRegions`): the fuel and coating of
+each fuel ring, the border, the axial reflectors, the radial reflector inside / among / outside
+the drums, the drum absorber and the rod absorber are separate OpenMC materials named
+``"<material>@<region>"``, so ``openmc.mgxs`` can tally constants per region.
+
 Channels are void: the coolant gas (a few kg/m³) is neglected, as in the diffusion model.
-Control rods are not modelled yet.
 
 Requires the ``openmc`` package (conda-forge); nothing in the runtime model imports this module.
 """
@@ -35,6 +42,7 @@ from reactorcore.materials import MaterialLibrary
 from reactorcore.materials.card import MaterialCard
 from reactorcore.model.design import CoreDesign
 from reactorcore.model.shapes import Round
+from reactorcore.neutronics.regions import XSRegions
 
 CM = 100.0  # m -> cm
 
@@ -110,14 +118,19 @@ class OpenMCCoreModel:
     ) -> None:
         if not isinstance(design.shape, Round):
             raise InputError("OpenMC model: only round cores are supported")
-        if design.rods is not None:
-            raise InputError("OpenMC model: control rods are not modelled yet")
         missing = set(self._material_ids(design)) - set(states)
         if missing:
             raise InputError(f"OpenMC model: no state for materials {sorted(missing)}")
         self.design = design
         self.factory = factory or OpenMCMaterialFactory()
-        self.materials = {m: self.factory.build(m, states[m]) for m in self._material_ids(design)}
+        self.R_ch = self.channelled_radius(design)
+        self.regions = XSRegions.for_radius(self.R_ch)
+        self.materials: dict[str, openmc.Material] = {}
+        for key in self.region_keys(design, self.regions):
+            base, _ = XSRegions.split(key)
+            mat = self.factory.build(base, states[base])
+            mat.name = key
+            self.materials[key] = mat
         self.geo = CoreGeometry(
             design.shape,
             design.channels,
@@ -125,7 +138,6 @@ class OpenMCCoreModel:
             design.fuel.coating_thickness,
             design.channels.border_width,
         )
-        self.R_ch = design.shape.D / 2.0 - design.channels.border_width
         self.R_core = design.R_core_equivalent
         self.R_out = self.R_core + design.radial_reflector.thickness
         self.z_bot = -design.axial_reflector.thickness_inlet
@@ -142,28 +154,65 @@ class OpenMCCoreModel:
             ids.append(design.fuel.coating_material)
         if design.drums is not None:
             ids.append(design.drums.absorber_material)
+        if design.rods is not None:
+            ids.append(design.rods.material)
         return sorted(set(ids))
 
+    @staticmethod
+    def channelled_radius(design: CoreDesign) -> float:
+        """R_ch of a round core [m]: the radius the channel lattice is clipped to."""
+        if not isinstance(design.shape, Round):
+            raise InputError("OpenMC model: only round cores are supported")
+        return design.shape.D / 2.0 - design.channels.border_width
+
+    @staticmethod
+    def region_keys(design: CoreDesign, regions: XSRegions) -> list[str]:
+        """Every ``material@region`` the model holds (one OpenMC material each)."""
+        R, key = XSRegions, XSRegions.key
+        keys = []
+        for ring, _, _ in regions.fuel_rings:
+            keys.append(key(design.fuel.material, ring))
+            if design.fuel.coating_material is not None:
+                keys.append(key(design.fuel.coating_material, ring))
+        keys.append(key(design.structure_material, R.BORDER))
+        keys.append(key(design.axial_reflector.material, R.AXIAL))
+        refl = design.radial_reflector.material
+        if design.drums is not None:
+            keys += [key(refl, R.REFLECTOR_INNER), key(refl, R.DRUMS), key(refl, R.REFLECTOR_OUTER)]
+            keys.append(key(design.drums.absorber_material, R.DRUMS))
+        else:
+            keys.append(key(refl, R.REFLECTOR))
+        if design.rods is not None:
+            keys.append(key(design.rods.material, R.RODS))
+        return list(dict.fromkeys(keys))
+
+    def _m(self, material: str, region: str) -> openmc.Material:
+        return self.materials[XSRegions.key(material, region)]
+
     # --- geometry -----------------------------------------------------------------------------
-    def _channel_universe(self, solid: str, coating: str | None) -> openmc.Universe:
+    def _channel_universe(
+        self, solid: openmc.Material, coating: openmc.Material | None
+    ) -> openmc.Universe:
         r = self.design.channels.d_channel / 2.0 * CM
         hole = openmc.ZCylinder(r=r)
         cells = [openmc.Cell(region=-hole)]  # void
         outer: Any = +hole
         if coating is not None:
             ring = openmc.ZCylinder(r=r + self.design.fuel.coating_thickness * CM)
-            cells.append(openmc.Cell(fill=self.materials[coating], region=+hole & -ring))
+            cells.append(openmc.Cell(fill=coating, region=+hole & -ring))
             outer = +ring
-        cells.append(openmc.Cell(fill=self.materials[solid], region=outer))
+        cells.append(openmc.Cell(fill=solid, region=outer))
         return openmc.Universe(cells=cells)
 
-    def _lattice(self, solid: str, coating: str | None) -> openmc.HexLattice:
+    def _lattice(
+        self, solid: openmc.Material, coating: openmc.Material | None = None
+    ) -> openmc.HexLattice:
         """Hex lattice with a channel wherever HexChannelLayout places one, solid elsewhere."""
         if self.design.channels.lattice != "hex":
             raise InputError("OpenMC model: only hex channel lattices are supported")
         p = self.design.channels.pitch
         channel = self._channel_universe(solid, coating)
-        solid_u = openmc.Universe(cells=[openmc.Cell(fill=self.materials[solid])])
+        solid_u = openmc.Universe(cells=[openmc.Cell(fill=solid)])
         lat = openmc.HexLattice()
         lat.center = (0.0, 0.0)
         lat.pitch = (p * CM,)
@@ -187,8 +236,8 @@ class OpenMCCoreModel:
         if drums is None:
             return [], None
         Rc, rd, t = self.design.drum_center_radius, drums.radius, drums.t_absorber
-        refl = self.materials[self.design.radial_reflector.material]
-        absorber = self.materials[drums.absorber_material]
+        refl = self._m(self.design.radial_reflector.material, XSRegions.DRUMS)
+        absorber = self._m(drums.absorber_material, XSRegions.DRUMS)
         half = math.radians(drums.absorber_arc_deg) / 2.0
         if half >= math.pi / 2:
             raise InputError("OpenMC model: absorber arcs of 180° or more are not supported")
@@ -214,8 +263,29 @@ class OpenMCCoreModel:
         ex, ey = math.cos(angle), math.sin(angle)
         return openmc.Plane(a=-ey, b=ex, c=0.0, d=-ey * cx + ex * cy)
 
+    def _rod_cells(
+        self, bottom: openmc.ZPlane, top: openmc.ZPlane
+    ) -> tuple[list[openmc.Cell], Any]:
+        """Rod channels (absorber above the tip, void below), and the region they occupy."""
+        rods = self.design.rods
+        if rods is None:
+            return [], None
+        absorber = self._m(rods.material, XSRegions.RODS)
+        tip = openmc.ZPlane(z0=(self.design.L_active - rods.insertion_depth) * CM)
+        cells: list[openmc.Cell] = []
+        union: Any = None
+        n = 1 if rods.ring_radius == 0.0 else rods.count
+        for i in range(n):
+            phi = 2.0 * math.pi * i / n
+            cx, cy = rods.ring_radius * math.cos(phi) * CM, rods.ring_radius * math.sin(phi) * CM
+            hole = -openmc.ZCylinder(x0=cx, y0=cy, r=rods.radius * CM) & +bottom & -top
+            cells.append(openmc.Cell(name=f"rod{i}", fill=absorber, region=hole & +tip))
+            cells.append(openmc.Cell(name=f"rod{i}_channel", region=hole & -tip))
+            union = hole if union is None else union | hole
+        return cells, union
+
     def geometry(self) -> openmc.Geometry:
-        d = self.design
+        d, R = self.design, XSRegions
         r_ch = openmc.ZCylinder(r=self.R_ch * CM)
         r_core = openmc.ZCylinder(r=self.R_core * CM)
         r_out = openmc.ZCylinder(r=self.R_out * CM, boundary_type="vacuum")
@@ -223,34 +293,81 @@ class OpenMCCoreModel:
         z0 = openmc.ZPlane(z0=0.0)
         zL = openmc.ZPlane(z0=d.L_active * CM)
         z_top = openmc.ZPlane(z0=self.z_top * CM, boundary_type="vacuum")
+        rod_cells, rods = self._rod_cells(z_bot, z_top)
 
-        fuel_lat = self._lattice(d.fuel.material, d.fuel.coating_material)
-        ax_lat = self._lattice(d.axial_reflector.material, None)
-        ax = self.materials[d.axial_reflector.material]
-        cells = [
-            openmc.Cell(name="fuel", fill=fuel_lat, region=-r_ch & +z0 & -zL),
-            openmc.Cell(name="axial_inlet", fill=ax_lat, region=-r_ch & +z_bot & -z0),
-            openmc.Cell(name="axial_outlet", fill=ax_lat, region=-r_ch & +zL & -z_top),
+        def outside_rods(region: Any) -> Any:
+            return region if rods is None else region & ~rods
+
+        cells: list[openmc.Cell] = []
+        coat = d.fuel.coating_material
+        inner: Any = None
+        for name, _, r1 in self.regions.fuel_rings:
+            outer = r_ch if r1 == self.regions.ring_radii[-1] else openmc.ZCylinder(r=r1 * CM)
+            ring = -outer if inner is None else +inner & -outer
+            lat = self._lattice(
+                self._m(d.fuel.material, name), self._m(coat, name) if coat else None
+            )
+            cells.append(openmc.Cell(name=name, fill=lat, region=outside_rods(ring & +z0 & -zL)))
+            inner = outer
+
+        ax_mat = self._m(d.axial_reflector.material, R.AXIAL)
+        ax_lat = self._lattice(ax_mat)
+        cells += [
+            openmc.Cell(name="axial_inlet", fill=ax_lat, region=outside_rods(-r_ch & +z_bot & -z0)),
+            openmc.Cell(
+                name="axial_outlet", fill=ax_lat, region=outside_rods(-r_ch & +zL & -z_top)
+            ),
             openmc.Cell(
                 name="border",
-                fill=self.materials[d.structure_material],
-                region=+r_ch & -r_core & +z0 & -zL,
+                fill=self._m(d.structure_material, R.BORDER),
+                region=outside_rods(+r_ch & -r_core & +z0 & -zL),
             ),
-            openmc.Cell(name="axial_inlet_solid", fill=ax, region=+r_ch & -r_core & +z_bot & -z0),
-            openmc.Cell(name="axial_outlet_solid", fill=ax, region=+r_ch & -r_core & +zL & -z_top),
-        ]
-        drum_cells, drums = self._drum_cells(z_bot, z_top)
-        reflector = +r_core & -r_out & +z_bot & -z_top
-        if drums is not None:
-            reflector = reflector & ~drums
-        cells.append(
             openmc.Cell(
-                name="radial_reflector",
-                fill=self.materials[d.radial_reflector.material],
-                region=reflector,
+                name="axial_inlet_solid",
+                fill=ax_mat,
+                region=outside_rods(+r_ch & -r_core & +z_bot & -z0),
+            ),
+            openmc.Cell(
+                name="axial_outlet_solid",
+                fill=ax_mat,
+                region=outside_rods(+r_ch & -r_core & +zL & -z_top),
+            ),
+        ]
+        cells += rod_cells
+
+        refl = d.radial_reflector.material
+        height = +z_bot & -z_top
+        if d.drums is None:
+            cells.append(
+                openmc.Cell(
+                    name="radial_reflector",
+                    fill=self._m(refl, R.REFLECTOR),
+                    region=+r_core & -r_out & height,
+                )
             )
-        )
-        cells += drum_cells
+        else:
+            Rc, rd = d.drum_center_radius, d.drums.radius
+            a = openmc.ZCylinder(r=(Rc - rd) * CM)
+            b = openmc.ZCylinder(r=(Rc + rd) * CM)
+            drum_cells, drums = self._drum_cells(z_bot, z_top)
+            cells += [
+                openmc.Cell(
+                    name="reflector_inner",
+                    fill=self._m(refl, R.REFLECTOR_INNER),
+                    region=+r_core & -a & height,
+                ),
+                openmc.Cell(
+                    name="reflector_drums",
+                    fill=self._m(refl, R.DRUMS),
+                    region=+a & -b & height & ~drums,
+                ),
+                openmc.Cell(
+                    name="reflector_outer",
+                    fill=self._m(refl, R.REFLECTOR_OUTER),
+                    region=+b & -r_out & height,
+                ),
+            ]
+            cells += drum_cells
         return openmc.Geometry(openmc.Universe(cells=cells))
 
     # --- model --------------------------------------------------------------------------------

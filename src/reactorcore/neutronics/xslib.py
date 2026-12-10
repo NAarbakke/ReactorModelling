@@ -31,9 +31,10 @@ import numpy as np
 import numpy.typing as npt
 
 from reactorcore.errors import ModelWarning, Severity, WarningCode, XSLibraryError
+from reactorcore.neutronics.regions import XSRegions
 from reactorcore.neutronics.xs import GroupXS
 
-__all__ = ["XS_FIELDS", "MaterialXSTable", "XSLibrary"]
+__all__ = ["XS_FIELDS", "MaterialXSTable", "XSLibrary", "merge_region_tables"]
 
 FloatArray = npt.NDArray[np.float64]
 XS_FIELDS = ("sigma_t", "sigma_tr", "sigma_s", "nu_sigma_f", "kappa_sigma_f", "chi")
@@ -190,6 +191,17 @@ class XSLibrary:
             )
         return self.tables[material]
 
+    def table_for(self, material: str, region: str | None) -> MaterialXSTable:
+        """The table of ``material`` in ``region``, or the plain material table if the library
+        has no region-wise constants for it."""
+        key = XSRegions.key(material, region)
+        if key in self.tables:
+            return self.tables[key]
+        return self.table(material)
+
+    def has(self, material: str, region: str | None = None) -> bool:
+        return XSRegions.key(material, region) in self.tables or material in self.tables
+
     @property
     def is_placeholder(self) -> bool:
         return bool(self.metadata.get("placeholder", False))
@@ -227,3 +239,42 @@ class XSLibrary:
         """Load a library shipped in ``reactorcore/data/xs``."""
         base = resources.files("reactorcore.data").joinpath("xs")
         return cls.load(Path(str(base.joinpath(library_id))))
+
+
+def merge_region_tables(
+    material: str, tables: list[MaterialXSTable], fluxes: list[FloatArray]
+) -> MaterialXSTable:
+    """One table for ``material`` from its region tables, weighted by each region's group flux.
+
+    ``fluxes[i]`` is the volume-integrated scalar flux of region ``i``, shape (nE, nT, G). Reaction
+    cross sections are flux-weighted per group, the scatter matrix by the flux of the source group,
+    and χ by each region's fission neutron production ∑_g νΣ_f φ. This reproduces the reaction
+    rates of the run the regions were tallied in.
+    """
+    if not tables or len(tables) != len(fluxes):
+        raise XSLibraryError(f"{material}: need one flux per region table")
+    phi = [np.asarray(f, dtype=np.float64) for f in fluxes]
+    phi_sum = np.sum(phi, axis=0)
+    safe = np.where(phi_sum > 0, phi_sum, 1.0)
+    data: dict[str, FloatArray] = {}
+    for name in ("sigma_t", "sigma_tr", "nu_sigma_f", "kappa_sigma_f"):
+        data[name] = (
+            np.sum([t.data[name] * f for t, f in zip(tables, phi, strict=True)], axis=0) / safe
+        )
+    data["sigma_s"] = (
+        np.sum(
+            [t.data["sigma_s"] * f[..., :, None] for t, f in zip(tables, phi, strict=True)], axis=0
+        )
+        / safe[..., :, None]
+    )
+    prod = [
+        np.sum(t.data["nu_sigma_f"] * f, axis=-1, keepdims=True)
+        for t, f in zip(tables, phi, strict=True)
+    ]
+    chi = np.sum([t.data["chi"] * p for t, p in zip(tables, prod, strict=True)], axis=0)
+    norm = np.sum(chi, axis=-1, keepdims=True)
+    data["chi"] = np.divide(chi, norm, out=np.zeros_like(chi), where=norm > 0)
+    first = tables[0]
+    return MaterialXSTable(
+        material, first.temperatures, first.enrichments, data, first.density_ref, first.card_version
+    )

@@ -5,7 +5,8 @@ Zones (fast fidelity, smeared R-Z; non-round cores use the equivalent-area cylin
 =====================  ======================  =====================================================
 zone                   extent                  composition (volume fractions)
 =====================  ======================  =====================================================
-fuel                   r < R_ch, 0 < z < L     fuel, coating and void from the unit cell
+fuel rings             r < R_ch, 0 < z < L     fuel, coating and void from the unit cell; split
+                                               into the cross-section regions' fuel rings
 border                 R_ch < r < R_core       structure material (the unchannelled border carries
                        0 < z < L               no fuel, matching the thermal-hydraulics)
 axial reflector        r < R_ch, below/above   reflector with the channel void fraction (channels
@@ -18,6 +19,10 @@ rods (overlay)         ring ± r_rod, all z     rod channel fraction f = n π r�
                                                until f ≤ 0.5: diffusion cannot treat pure void);
                                                absorber from z = L − depth up to the top, void below
 =====================  ======================  =====================================================
+
+Every zone carries a cross-section region (:mod:`.regions`): each material in it uses the
+library's constants for that region, so the fuel edge ring and the reflector parts get the
+spectrum they see in the OpenMC model. The rod absorber is always in the ``rods`` region.
 
 Drum weight (plan issue 11): composition(θ) = (1 − w) · c_in + w · c_out, w(θ) = (1 − cos θ)/2.
 Outer boundaries are vacuum (Marshak) on the reflector surfaces; the axis is symmetric.
@@ -38,6 +43,7 @@ from reactorcore.geometry.mesh import StructuredMesh, edges_for_zones
 from reactorcore.model.design import CoreDesign
 from reactorcore.model.settings import SolverSettings
 from reactorcore.model.shapes import Rectangular, Round
+from reactorcore.neutronics.regions import XSRegions
 
 __all__ = ["CoreNeutronicsLayout", "Zone", "drum_weight"]
 
@@ -65,6 +71,10 @@ class Zone:
         Drum zones only: the absorber-facing-out composition.
     channelled : bool
         True where coolant channels run axially (for an axial streaming correction).
+    region : str, optional
+        Cross-section region of the zone's materials (:class:`XSRegions`).
+    material_regions : dict of str to str
+        Per-material exceptions to ``region`` (the rod absorber is always in ``rods``).
     """
 
     name: str
@@ -73,6 +83,12 @@ class Zone:
     composition: Mapping[str, float]
     composition_out: Mapping[str, float] | None = None
     channelled: bool = False
+    region: str | None = None
+    material_regions: Mapping[str, str] = field(default_factory=dict)
+
+    def region_for(self, material: str) -> str | None:
+        """Cross-section region of ``material`` in this zone (see :mod:`.regions`)."""
+        return self.material_regions.get(material, self.region)
 
     def composition_at(self, theta_deg: float) -> dict[str, float]:
         if self.composition_out is None:
@@ -98,6 +114,8 @@ class CoreNeutronicsLayout:
         Key radii and the active length [m]; z = 0 at the bottom (inlet) of the active core.
     fuel_material : str
     fuel_enrichment : float
+    regions : XSRegions
+        Cross-section regions (fuel rings); every zone carries its region name.
     warnings : list of ModelWarning
     """
 
@@ -110,6 +128,7 @@ class CoreNeutronicsLayout:
     L_active: float
     fuel_material: str
     fuel_enrichment: float
+    regions: XSRegions
     warnings: list[ModelWarning] = field(default_factory=list)
 
     # --- construction -----------------------------------------------------------------------
@@ -150,27 +169,52 @@ class CoreNeutronicsLayout:
         fuel_comp = {design.fuel.material: f_fuel}
         if design.fuel.coating_material is not None:
             fuel_comp[design.fuel.coating_material] = f_coat
+        regions = XSRegions.for_radius(R_ch)
+        R = XSRegions
         zones = [
-            Zone("fuel", (0.0, R_ch), (0.0, L), fuel_comp, channelled=True),
-            Zone("border", (R_ch, R_core), (0.0, L), {design.structure_material: 1.0}),
+            Zone(name, (r0, r1), (0.0, L), fuel_comp, channelled=True, region=name)
+            for name, r0, r1 in regions.fuel_rings
+        ]
+        zones += [
+            Zone(
+                "border",
+                (R_ch, R_core),
+                (0.0, L),
+                {design.structure_material: 1.0},
+                region=R.BORDER,
+            ),
             Zone(
                 "axial_reflector_inlet",
                 (0.0, R_ch),
                 (z_bot, 0.0),
                 {ax_refl: 1.0 - f_void},
                 channelled=True,
+                region=R.AXIAL,
             ),
-            Zone("axial_reflector_inlet_solid", (R_ch, R_core), (z_bot, 0.0), {ax_refl: 1.0}),
+            Zone(
+                "axial_reflector_inlet_solid",
+                (R_ch, R_core),
+                (z_bot, 0.0),
+                {ax_refl: 1.0},
+                region=R.AXIAL,
+            ),
             Zone(
                 "axial_reflector_outlet",
                 (0.0, R_ch),
                 (L, z_top),
                 {ax_refl: 1.0 - f_void},
                 channelled=True,
+                region=R.AXIAL,
             ),
-            Zone("axial_reflector_outlet_solid", (R_ch, R_core), (L, z_top), {ax_refl: 1.0}),
+            Zone(
+                "axial_reflector_outlet_solid",
+                (R_ch, R_core),
+                (L, z_top),
+                {ax_refl: 1.0},
+                region=R.AXIAL,
+            ),
         ]
-        r_breaks = [0.0, R_ch, R_core]
+        r_breaks = [0.0, *regions.ring_radii, R_core]
         if design.drums is not None:
             dr = design.drums
             Rc, rd = design.drum_center_radius, dr.radius
@@ -180,13 +224,20 @@ class CoreNeutronicsLayout:
             f_out = dr.n * dr.absorber_area / a_out
             absorber = dr.absorber_material
             zones += [
-                Zone("radial_reflector_inner", (R_core, Rc - rd), (z_bot, z_top), {refl: 1.0}),
+                Zone(
+                    "radial_reflector_inner",
+                    (R_core, Rc - rd),
+                    (z_bot, z_top),
+                    {refl: 1.0},
+                    region=R.REFLECTOR_INNER,
+                ),
                 Zone(
                     "drums_inner_half",
                     (Rc - rd, Rc),
                     (z_bot, z_top),
                     {refl: 1.0 - f_in, absorber: f_in},
                     composition_out={refl: 1.0},
+                    region=R.DRUMS,
                 ),
                 Zone(
                     "drums_outer_half",
@@ -194,8 +245,15 @@ class CoreNeutronicsLayout:
                     (z_bot, z_top),
                     {refl: 1.0},
                     composition_out={refl: 1.0 - f_out, absorber: f_out},
+                    region=R.DRUMS,
                 ),
-                Zone("radial_reflector_outer", (Rc + rd, R_out), (z_bot, z_top), {refl: 1.0}),
+                Zone(
+                    "radial_reflector_outer",
+                    (Rc + rd, R_out),
+                    (z_bot, z_top),
+                    {refl: 1.0},
+                    region=R.REFLECTOR_OUTER,
+                ),
             ]
             r_breaks += [Rc - rd, Rc, Rc + rd, R_out]
             warnings.append(
@@ -207,7 +265,15 @@ class CoreNeutronicsLayout:
                 )
             )
         else:
-            zones.append(Zone("radial_reflector", (R_core, R_out), (z_bot, z_top), {refl: 1.0}))
+            zones.append(
+                Zone(
+                    "radial_reflector",
+                    (R_core, R_out),
+                    (z_bot, z_top),
+                    {refl: 1.0},
+                    region=R.REFLECTOR,
+                )
+            )
             r_breaks.append(R_out)
 
         z_breaks = [z_bot, 0.0, L, z_top]
@@ -255,6 +321,7 @@ class CoreNeutronicsLayout:
             L,
             design.fuel.material,
             design.fuel.enrichment,
+            regions,
             warnings,
         )
 
@@ -314,6 +381,8 @@ class CoreNeutronicsLayout:
                             base.z,
                             comp,
                             channelled=base.channelled,
+                            region=base.region,
+                            material_regions={**base.material_regions, material: XSRegions.RODS},
                         )
                     )
                     new_ids[key] = len(zones) - 1
@@ -337,6 +406,19 @@ class CoreNeutronicsLayout:
         for m in self.materials:
             table = np.array([c.get(m, 0.0) for c in per_zone])
             out[m] = table[self.zone_index]
+        return out
+
+    def region_of(self, iz: int, ir: int, material: str) -> str | None:
+        """Cross-section region of ``material`` in mesh cell (iz, ir)."""
+        return self.zones[int(self.zone_index[iz, ir])].region_for(material)
+
+    def region_masks(self, material: str) -> dict[str | None, npt.NDArray[np.bool_]]:
+        """Cells grouped by the cross-section region ``material`` has in them."""
+        per_zone = [z.region_for(material) for z in self.zones]
+        out: dict[str | None, npt.NDArray[np.bool_]] = {}
+        for region in dict.fromkeys(per_zone):
+            ids = [i for i, r in enumerate(per_zone) if r == region]
+            out[region] = np.isin(self.zone_index, ids)
         return out
 
     @property

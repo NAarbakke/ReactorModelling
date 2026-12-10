@@ -19,6 +19,7 @@ from reactorcore.neutronics.xslib import XS_FIELDS, MaterialXSTable, XSLibrary
 
 T_GRID = np.array([300.0, 900.0, 1500.0])
 GROUP_EDGES = np.array([2.0e7, 1.0e5, 1.0e-5])  # eV: fast / slow
+ENRICHMENT_GRID = np.array([0.05, 0.95])
 
 
 def _medium(
@@ -42,9 +43,12 @@ def _medium(
 def _table(
     material: str, media: list[GroupXS], density: float, fuel: bool = False
 ) -> MaterialXSTable:
-    data = {name: np.stack([getattr(m, name) for m in media])[None, ...] for name in XS_FIELDS}
+    one = {name: np.stack([getattr(m, name) for m in media])[None, ...] for name in XS_FIELDS}
+    # fuel: the same constants at both ends of a wide enrichment grid, so any design enrichment
+    # in it interpolates to them
+    data = {n: np.concatenate([a, a]) for n, a in one.items()} if fuel else one
     return MaterialXSTable(
-        material, T_GRID, np.array([0.1975]) if fuel else None, data, density, "test"
+        material, T_GRID, ENRICHMENT_GRID if fuel else None, data, density, "test"
     )
 
 
