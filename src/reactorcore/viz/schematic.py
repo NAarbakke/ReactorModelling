@@ -1,8 +1,6 @@
 """To-scale schematic of a core design: cross-section, axial section and a unit-cell close-up.
 
-Everything is drawn from the :class:`~reactorcore.model.design.CoreDesign` to scale, apart from
-the radial thickness of the drum absorber layer (not a design input; drawn as 20 % of the drum
-radius). Channels are drawn at their real lattice positions, so the picture shows how many there
+Everything is drawn from the :class:`~reactorcore.model.design.CoreDesign` to scale. Channels are drawn at their real lattice positions, so the picture shows how many there
 are and how they sit in the core.
 
 Requires matplotlib (the ``plot`` extra). Physics code never imports this module.
@@ -42,7 +40,6 @@ COLOURS = {
     "rod": "#262626",
     "plenum": "#eef5fb",
 }
-ABSORBER_THICKNESS_FRACTION = 0.2
 
 
 class HexChannelLayout:
@@ -243,7 +240,7 @@ class CoreSchematic:
                         r_d,
                         mid - half_arc,
                         mid + half_arc,
-                        width=ABSORBER_THICKNESS_FRACTION * r_d,
+                        width=d.drums.t_absorber,
                         facecolor=COLOURS["absorber"],
                     )
                 )
@@ -493,7 +490,7 @@ class CoreSchematic:
                 Patch(facecolor=COLOURS["drum"], edgecolor="k", label="control drum"),
                 Patch(
                     facecolor=COLOURS["absorber"],
-                    label=f"absorber ({d.drums.absorber_material}, thickness not to scale)",
+                    label=f"absorber ({d.drums.absorber_material})",
                 ),
             ]
         items.append(Patch(fill=False, ls="--", ec="#1f4e79", label="thermal-hydraulic rings"))

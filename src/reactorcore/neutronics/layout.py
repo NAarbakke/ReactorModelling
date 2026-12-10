@@ -1,0 +1,355 @@
+"""R-Z neutronics layout of a core design: mesh, zones and material volume fractions per cell.
+
+Zones (fast fidelity, smeared R-Z; non-round cores use the equivalent-area cylinder):
+
+=====================  ======================  =====================================================
+zone                   extent                  composition (volume fractions)
+=====================  ======================  =====================================================
+fuel                   r < R_ch, 0 < z < L     fuel, coating and void from the unit cell
+border                 R_ch < r < R_core       structure material (the unchannelled border carries
+                       0 < z < L               no fuel, matching the thermal-hydraulics)
+axial reflector        r < R_ch, below/above   reflector with the channel void fraction (channels
+                                               run through it); solid outside R_ch
+radial reflector       R_core < r < R_out      reflector, full height
+drum half-rings        R_c − r_d < r < R_c     reflector + absorber; the absorber sits in the inner
+                       and R_c < r < R_c + r_d half when facing the core (θ = 0°), in the outer half
+                                               when facing out (θ = 180°), blended with w(θ)
+rods (overlay)         ring ± r_rod, all z     rod channel fraction f = n π r²/A_ring (ring widened
+                                               until f ≤ 0.5: diffusion cannot treat pure void);
+                                               absorber from z = L − depth up to the top, void below
+=====================  ======================  =====================================================
+
+Drum weight (plan issue 11): composition(θ) = (1 − w) · c_in + w · c_out, w(θ) = (1 − cos θ)/2.
+Outer boundaries are vacuum (Marshak) on the reflector surfaces; the axis is symmetric.
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+
+import numpy as np
+import numpy.typing as npt
+
+from reactorcore.errors import ModelWarning, Severity, WarningCode
+from reactorcore.geometry.core_geometry import CoreGeometry
+from reactorcore.geometry.mesh import StructuredMesh, edges_for_zones
+from reactorcore.model.design import CoreDesign
+from reactorcore.model.settings import SolverSettings
+from reactorcore.model.shapes import Rectangular, Round
+
+__all__ = ["CoreNeutronicsLayout", "Zone", "drum_weight"]
+
+FloatArray = npt.NDArray[np.float64]
+
+
+def drum_weight(theta_deg: float) -> float:
+    """w(θ) = (1 − cos θ)/2: 0 with the absorber facing the core, 1 facing out."""
+    return 0.5 * (1.0 - math.cos(math.radians(theta_deg)))
+
+
+@dataclass(frozen=True)
+class Zone:
+    """A rectangle in (r, z) with a material composition.
+
+    Attributes
+    ----------
+    name : str
+    r, z : tuple of float
+        Extent [m].
+    composition : dict of str to float
+        Material volume fractions (the rest is void). For drum zones, the absorber-facing-core
+        composition.
+    composition_out : dict of str to float, optional
+        Drum zones only: the absorber-facing-out composition.
+    channelled : bool
+        True where coolant channels run axially (for an axial streaming correction).
+    """
+
+    name: str
+    r: tuple[float, float]
+    z: tuple[float, float]
+    composition: Mapping[str, float]
+    composition_out: Mapping[str, float] | None = None
+    channelled: bool = False
+
+    def composition_at(self, theta_deg: float) -> dict[str, float]:
+        if self.composition_out is None:
+            return dict(self.composition)
+        w = drum_weight(theta_deg)
+        keys = set(self.composition) | set(self.composition_out)
+        return {
+            m: (1 - w) * self.composition.get(m, 0.0) + w * self.composition_out.get(m, 0.0)
+            for m in keys
+        }
+
+
+@dataclass(frozen=True)
+class CoreNeutronicsLayout:
+    """Mesh plus a zone index per cell.
+
+    Attributes
+    ----------
+    mesh : StructuredMesh
+    zones : list of Zone
+    zone_index : ndarray of int, shape (nz, nr)
+    R_channelled, R_core, R_outer, L_active : float
+        Key radii and the active length [m]; z = 0 at the bottom (inlet) of the active core.
+    fuel_material : str
+    fuel_enrichment : float
+    warnings : list of ModelWarning
+    """
+
+    mesh: StructuredMesh
+    zones: list[Zone]
+    zone_index: npt.NDArray[np.intp]
+    R_channelled: float
+    R_core: float
+    R_outer: float
+    L_active: float
+    fuel_material: str
+    fuel_enrichment: float
+    warnings: list[ModelWarning] = field(default_factory=list)
+
+    # --- construction -----------------------------------------------------------------------
+    @classmethod
+    def from_design(
+        cls, design: CoreDesign, settings: SolverSettings | None = None
+    ) -> CoreNeutronicsLayout:
+        settings = settings or SolverSettings()
+        warnings: list[ModelWarning] = []
+        if not isinstance(design.shape, Round):
+            msg = "non-round core modelled as the equivalent-area cylinder in R-Z neutronics"
+            sev = Severity.WARNING
+            if isinstance(design.shape, Rectangular):
+                aspect = max(design.shape.W, design.shape.H) / min(design.shape.W, design.shape.H)
+                if aspect > 1.5:
+                    msg += f"; rectangle aspect ratio {aspect:.2f} > 1.5, the R-Z model is poor"
+                    sev = Severity.SEVERE
+            warnings.append(ModelWarning(WarningCode.EQUIVALENT_CYLINDER, msg, severity=sev))
+
+        geo = CoreGeometry(
+            design.shape,
+            design.channels,
+            design.L_active,
+            design.fuel.coating_thickness,
+            design.channels.border_width,
+        )
+        cell = geo.cell
+        f_fuel = cell.fuel_area / cell.area
+        f_coat = cell.coating_area / cell.area
+        f_void = cell.flow_area / cell.area
+        R_ch, R_core = geo.R_channelled, design.R_core_equivalent
+        R_out = R_core + design.radial_reflector.thickness
+        L = design.L_active
+        ax = design.axial_reflector
+        z_bot, z_top = -ax.thickness_inlet, L + ax.thickness_outlet
+        refl, ax_refl = design.radial_reflector.material, ax.material
+
+        fuel_comp = {design.fuel.material: f_fuel}
+        if design.fuel.coating_material is not None:
+            fuel_comp[design.fuel.coating_material] = f_coat
+        zones = [
+            Zone("fuel", (0.0, R_ch), (0.0, L), fuel_comp, channelled=True),
+            Zone("border", (R_ch, R_core), (0.0, L), {design.structure_material: 1.0}),
+            Zone(
+                "axial_reflector_inlet",
+                (0.0, R_ch),
+                (z_bot, 0.0),
+                {ax_refl: 1.0 - f_void},
+                channelled=True,
+            ),
+            Zone("axial_reflector_inlet_solid", (R_ch, R_core), (z_bot, 0.0), {ax_refl: 1.0}),
+            Zone(
+                "axial_reflector_outlet",
+                (0.0, R_ch),
+                (L, z_top),
+                {ax_refl: 1.0 - f_void},
+                channelled=True,
+            ),
+            Zone("axial_reflector_outlet_solid", (R_ch, R_core), (L, z_top), {ax_refl: 1.0}),
+        ]
+        r_breaks = [0.0, R_ch, R_core]
+        if design.drums is not None:
+            dr = design.drums
+            Rc, rd = design.drum_center_radius, dr.radius
+            a_in = math.pi * (Rc**2 - (Rc - rd) ** 2)
+            a_out = math.pi * ((Rc + rd) ** 2 - Rc**2)
+            f_in = dr.n * dr.absorber_area / a_in
+            f_out = dr.n * dr.absorber_area / a_out
+            absorber = dr.absorber_material
+            zones += [
+                Zone("radial_reflector_inner", (R_core, Rc - rd), (z_bot, z_top), {refl: 1.0}),
+                Zone(
+                    "drums_inner_half",
+                    (Rc - rd, Rc),
+                    (z_bot, z_top),
+                    {refl: 1.0 - f_in, absorber: f_in},
+                    composition_out={refl: 1.0},
+                ),
+                Zone(
+                    "drums_outer_half",
+                    (Rc, Rc + rd),
+                    (z_bot, z_top),
+                    {refl: 1.0},
+                    composition_out={refl: 1.0 - f_out, absorber: f_out},
+                ),
+                Zone("radial_reflector_outer", (Rc + rd, R_out), (z_bot, z_top), {refl: 1.0}),
+            ]
+            r_breaks += [Rc - rd, Rc, Rc + rd, R_out]
+            warnings.append(
+                ModelWarning(
+                    WarningCode.APPROXIMATION,
+                    "control drums smeared into two reflector half-rings with the angle weight "
+                    "w = (1 - cos θ)/2 (uncalibrated against Monte Carlo)",
+                    severity=Severity.INFO,
+                )
+            )
+        else:
+            zones.append(Zone("radial_reflector", (R_core, R_out), (z_bot, z_top), {refl: 1.0}))
+            r_breaks.append(R_out)
+
+        z_breaks = [z_bot, 0.0, L, z_top]
+        rods = design.rods
+        rod_ring: tuple[float, float] | None = None
+        if rods is not None:
+            rod_ring = cls._rod_ring(rods.ring_radius, rods.radius, rods.count)
+            r0, r1 = rod_ring
+            r_breaks += [r0, r1]
+            z_breaks.append(L - rods.insertion_depth)
+
+        h_r = R_core / settings.nr_neutronics
+        h_z = L / settings.nz_neutronics
+        r_edges = edges_for_zones(sorted(set(r_breaks)), h_r)
+        z_edges = edges_for_zones(sorted(set(z_breaks)), h_z)
+        mesh = StructuredMesh(r_edges, z_edges, "cylindrical")
+
+        rc, zc = mesh.r_centres, mesh.z_centres
+        index = np.full(mesh.shape, -1, dtype=np.intp)
+        for i, zone in enumerate(zones):
+            in_r = (rc > zone.r[0]) & (rc < zone.r[1])
+            in_z = (zc > zone.z[0]) & (zc < zone.z[1])
+            index[np.ix_(in_z, in_r)] = i
+        if np.any(index < 0):
+            raise AssertionError("neutronics layout: a mesh cell is not covered by any zone")
+
+        if rods is not None and rod_ring is not None:
+            index, zones = cls._overlay_rods(
+                mesh,
+                index,
+                zones,
+                rod_ring,
+                rods.count,
+                rods.radius,
+                rods.material,
+                L - rods.insertion_depth,
+            )
+        return cls(
+            mesh,
+            zones,
+            index,
+            R_ch,
+            R_core,
+            R_out,
+            L,
+            design.fuel.material,
+            design.fuel.enrichment,
+            warnings,
+        )
+
+    #: Largest rod-channel volume fraction in the smeared rod ring. Diffusion cannot represent a
+    #: pure void (D → ∞), so a withdrawn rod channel is smeared over at least twice its area.
+    MAX_ROD_FRACTION = 0.5
+
+    @classmethod
+    def _rod_ring(cls, ring_radius: float, radius: float, count: int) -> tuple[float, float]:
+        """Annulus [r0, r1] the rods are smeared over: ring ± radius, widened until f ≤ 0.5."""
+        area = count * math.pi * radius**2
+        r0, r1 = max(0.0, ring_radius - radius), ring_radius + radius
+        need = area / cls.MAX_ROD_FRACTION
+        if math.pi * (r1**2 - r0**2) >= need:
+            return r0, r1
+        if ring_radius <= radius:  # central rod(s): a disc
+            return 0.0, math.sqrt(need / math.pi)
+        # widen symmetrically about the ring: π((R+a)² − (R−a)²) = 4πRa
+        half = need / (4.0 * math.pi * ring_radius)
+        if half > ring_radius:
+            return 0.0, math.sqrt(need / math.pi)
+        return ring_radius - half, ring_radius + half
+
+    @staticmethod
+    def _overlay_rods(
+        mesh: StructuredMesh,
+        index: npt.NDArray[np.intp],
+        zones: list[Zone],
+        ring: tuple[float, float],
+        count: int,
+        radius: float,
+        material: str,
+        z_tip: float,
+    ) -> tuple[npt.NDArray[np.intp], list[Zone]]:
+        """Replace the cells in the rod ring by zones with the rod channels mixed in."""
+        a_ring = math.pi * (ring[1] ** 2 - ring[0] ** 2)
+        f = min(1.0, count * math.pi * radius**2 / a_ring)
+        zones = list(zones)
+        rc, zc = mesh.r_centres, mesh.z_centres
+        in_ring = (rc > ring[0]) & (rc < ring[1])
+        new_ids: dict[tuple[int, bool], int] = {}
+        out = index.copy()
+        for iz in range(mesh.nz):
+            inserted = zc[iz] > z_tip
+            for ir in np.nonzero(in_ring)[0]:
+                key = (int(index[iz, ir]), bool(inserted))
+                if key not in new_ids:
+                    base = zones[key[0]]
+                    comp = {m: v * (1.0 - f) for m, v in base.composition.items()}
+                    if inserted:
+                        comp[material] = comp.get(material, 0.0) + f
+                    suffix = "rod_in" if inserted else "rod_channel"
+                    zones.append(
+                        Zone(
+                            f"{base.name}+{suffix}",
+                            base.r,
+                            base.z,
+                            comp,
+                            channelled=base.channelled,
+                        )
+                    )
+                    new_ids[key] = len(zones) - 1
+                out[iz, ir] = new_ids[key]
+        return out, zones
+
+    # --- queries ----------------------------------------------------------------------------
+    @property
+    def materials(self) -> list[str]:
+        names: set[str] = set()
+        for z in self.zones:
+            names |= set(z.composition)
+            if z.composition_out:
+                names |= set(z.composition_out)
+        return sorted(names)
+
+    def fractions(self, theta_deg: float) -> dict[str, FloatArray]:
+        """Volume fraction of each material in every cell, shape (nz, nr), at drum angle θ."""
+        per_zone = [z.composition_at(theta_deg) for z in self.zones]
+        out: dict[str, FloatArray] = {}
+        for m in self.materials:
+            table = np.array([c.get(m, 0.0) for c in per_zone])
+            out[m] = table[self.zone_index]
+        return out
+
+    @property
+    def channelled(self) -> npt.NDArray[np.bool_]:
+        flags = np.array([z.channelled for z in self.zones])
+        return np.asarray(flags[self.zone_index], dtype=bool)
+
+    @property
+    def fuel_cells(self) -> npt.NDArray[np.bool_]:
+        """Cells that contain fuel."""
+        return self.fractions(90.0)[self.fuel_material] > 0.0
+
+    @property
+    def z_offset(self) -> float:
+        """z of the mesh's bottom edge (−inlet reflector thickness) [m]."""
+        return float(self.mesh.z_edges[0])
