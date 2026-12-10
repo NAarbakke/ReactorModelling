@@ -1,0 +1,50 @@
+# Cross-section library 'endfb80_8g'. Arrays in endfb80_8g.npz.
+
+id = "endfb80_8g"
+group_edges_eV = [20000000.0, 2231000.0, 821000.0, 111000.0, 9119.0, 335.5, 4.0, 0.625, 1e-05]
+[metadata]
+generator = "tools/generate_xs.py (openmc.mgxs, material domains)"
+openmc_version = "0.16.0"
+nuclear_data = "endfb-viii.0-hdf5"
+design = ""
+drum_theta_deg = 90.0
+particles = 20000
+batches = 150
+inactive = 50
+placeholder = false
+scenario = "reference"
+
+[metadata.k_eff]
+"T600_e0.1000" = 0.6313842701520817
+"T900_e0.1000" = 0.6283217544167636
+"T1200_e0.1000" = 0.6253296733569316
+"T1500_e0.1000" = 0.6245713879160164
+"T600_e0.1500" = 0.7597781409890885
+"T900_e0.1500" = 0.7574343488231227
+"T1200_e0.1500" = 0.7553338884712327
+"T1500_e0.1500" = 0.7548990844024355
+"T600_e0.1975" = 0.8607283280320815
+"T900_e0.1975" = 0.8567807287651996
+"T1200_e0.1975" = 0.8565047612255081
+"T1500_e0.1975" = 0.8555250106597649
+
+[materials.b4c]
+temperatures_K = [600.0, 900.0, 1200.0, 1500.0]
+density_ref = 2440.0
+card_version = "1.0"
+
+[materials.beo]
+temperatures_K = [600.0, 900.0, 1200.0, 1500.0]
+density_ref = 3008.0
+card_version = "1.0"
+
+[materials.sic]
+temperatures_K = [600.0, 900.0, 1200.0, 1500.0]
+density_ref = 3216.0
+card_version = "1.0"
+
+[materials.un]
+temperatures_K = [600.0, 900.0, 1200.0, 1500.0]
+enrichments = [0.1, 0.15, 0.1975]
+density_ref = 13601.1
+card_version = "1.0"

@@ -238,6 +238,9 @@ class MaterialCard:
         the loader computes those from the constituents.
     dispersion : Dispersion | None
         Set for dispersion fuels.
+    thermal_scattering : tuple of str
+        Bound-scattering S(α,β) table names (ENDF/B-VIII.0, as OpenMC names them) used when
+        generating cross sections, e.g. ``("c_Be_in_BeO", "c_O_in_BeO")``.
     """
 
     id: str
@@ -249,6 +252,7 @@ class MaterialCard:
     description: str = ""
     properties: Mapping[str, Property] = field(default_factory=dict)
     dispersion: Dispersion | None = None
+    thermal_scattering: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if self.category not in CATEGORIES:
@@ -384,6 +388,7 @@ class MaterialCard:
             description=str(d.get("description", "")),
             properties=props,
             dispersion=disp,
+            thermal_scattering=tuple(str(x) for x in d.get("thermal_scattering", ())),
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -397,6 +402,8 @@ class MaterialCard:
             "xs_library_id": self.xs_library_id,
             "description": self.description,
         }
+        if self.thermal_scattering:
+            d["thermal_scattering"] = list(self.thermal_scattering)
         for name, p in self.properties.items():
             d[name] = p.to_dict()
         if self.dispersion is not None:

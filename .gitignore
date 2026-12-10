@@ -14,3 +14,6 @@ out/
 results/
 .ipynb_checkpoints/
 .claude/
+
+# Nuclear data libraries (large; downloaded by tools/get_nuclear_data.sh)
+nuclear_data/

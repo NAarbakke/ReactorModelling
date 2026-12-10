@@ -180,12 +180,29 @@ def test_calorically_perfect_gas() -> None:
 
 
 def test_against_coolprop_if_available() -> None:
-    """Optional cross-check (``ref`` extra). Skipped if CoolProp is not installed."""
+    """Optional cross-check (``ref`` extra). Skipped if CoolProp is not installed.
+
+    μ and k come from a fit to Lemmon & Jacobsen (2004), the correlation CoolProp implements, so
+    they must agree closely over the fitted range (dilute gas, 0.1 MPa).
+    """
     CP = pytest.importorskip("CoolProp.CoolProp")
     gas = air()
-    for T in (300.0, 600.0, 1000.0, 1500.0, 1900.0):
+    for T in (250.0, 300.0, 600.0, 1000.0, 1500.0, 1900.0, 2000.0):
         assert float(gas.cp(T)) == pytest.approx(
             CP.PropsSI("Cp0mass", "T", T, "P", 1e5, "Air"), rel=5e-3
         )
-        assert float(gas.mu(T)) == pytest.approx(CP.PropsSI("V", "T", T, "P", 1e5, "Air"), rel=3e-2)
-        assert float(gas.k(T)) == pytest.approx(CP.PropsSI("L", "T", T, "P", 1e5, "Air"), rel=3e-2)
+        assert float(gas.mu(T)) == pytest.approx(CP.PropsSI("V", "T", T, "P", 1e5, "Air"), rel=2e-3)
+        assert float(gas.k(T)) == pytest.approx(CP.PropsSI("L", "T", T, "P", 1e5, "Air"), rel=2e-3)
+
+
+def test_transport_fit_extrapolates_smoothly_beyond_its_range() -> None:
+    """Outside 200-2000 K the fits continue as power laws: continuous in value and slope."""
+    gas = air()
+    for law in (gas.mu, gas.k):
+        for T_edge in (200.0, 2000.0):
+            h = 1e-3
+            left, mid, right = (float(law(T_edge + d)) for d in (-h, 0.0, h))
+            assert left < mid < right  # both increase with T
+            slope_l, slope_r = (mid - left) / h, (right - mid) / h
+            assert slope_l == pytest.approx(slope_r, rel=1e-4)
+    assert float(gas.mu(3000.0)) > float(gas.mu(2000.0))

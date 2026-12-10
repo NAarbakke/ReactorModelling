@@ -204,6 +204,9 @@ class Drums:
         and is used directly in fixed-angle studies.
     center_radius : float, optional
         Radius of the circle of drum centres [m]. Default: the middle of the radial reflector.
+    absorber_thickness : float, optional
+        Radial thickness of the absorber layer on the drum surface [m]. Default: 0.2 × radius
+        (illustrative). The drum body is the radial reflector material.
     """
 
     n: int
@@ -212,6 +215,7 @@ class Drums:
     absorber_material: str
     theta_deg: float = 90.0
     center_radius: float | None = None
+    absorber_thickness: float | None = None
 
     def __post_init__(self) -> None:
         if self.n < 1:
@@ -222,6 +226,20 @@ class Drums:
         Check.in_range("drums.theta_deg", self.theta_deg, 0.0, 180.0)
         if self.center_radius is not None:
             Check.positive("drums.center_radius", self.center_radius)
+        if self.absorber_thickness is not None:
+            Check.in_range("drums.absorber_thickness", self.absorber_thickness, 0.0, self.radius)
+            Check.positive("drums.absorber_thickness", self.absorber_thickness)
+
+    @property
+    def t_absorber(self) -> float:
+        """Absorber layer thickness [m] (the default if not given)."""
+        return self.absorber_thickness if self.absorber_thickness is not None else 0.2 * self.radius
+
+    @property
+    def absorber_area(self) -> float:
+        """Cross-section area of one drum's absorber layer [m²] (an annular sector)."""
+        r, t = self.radius, self.t_absorber
+        return math.radians(self.absorber_arc_deg) / 2.0 * (r * r - (r - t) ** 2)
 
 
 @dataclass(frozen=True, slots=True)
