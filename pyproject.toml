@@ -39,6 +39,7 @@ src = ["src", "tests"]
 [tool.ruff.lint.per-file-ignores]
 # Drawing code: long annotation f-strings read better unbroken.
 "src/reactorcore/viz/*" = ["E501"]
+"tools/build_material_cards.py" = ["E501"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "N", "NPY", "RUF", "SIM"]
