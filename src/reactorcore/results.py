@@ -1,8 +1,8 @@
 """Result containers shared by all modes.
 
-Phase 1 defines the building blocks (:class:`Margin`, :class:`Provenance`). ``CoreResult``,
-``CapabilityResult`` and the others are added in the phases that fill them, so they don't carry
-placeholder fields.
+:class:`Margin` and :class:`Provenance` are the building blocks. :class:`CoreResult` (Phase 2) holds
+an evaluation; ``CapabilityResult`` and the others are added in the phases that fill them, so they
+don't carry placeholder fields.
 """
 
 from __future__ import annotations
@@ -15,8 +15,16 @@ from pathlib import Path
 from typing import Literal
 
 from reactorcore import __version__
+from reactorcore.errors import ModelWarning
+from reactorcore.th.solution import (
+    BypassResult,
+    ChannelProfiles,
+    ExitState,
+    StructureResult,
+    ThermalHydraulicSolution,
+)
 
-__all__ = ["Margin", "Provenance", "code_version", "find_binding"]
+__all__ = ["CoreResult", "Margin", "Provenance", "code_version", "find_binding"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -134,3 +142,79 @@ class Provenance:
     xs_library: str
     material_versions: dict[str, str] = field(default_factory=dict)
     scenario: dict[str, object] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class CoreResult:
+    """Result of evaluating one design at one operating point.
+
+    Phase 2 fills the thermal-hydraulic parts; the neutronics fields are added in Phase 3.
+
+    Attributes
+    ----------
+    P : float
+        Total thermal power [W] (given, or derived from the T0_out demand).
+    feasible : bool
+        True if the core was solved, nothing choked, the solvers converged and every margin is
+        satisfied.
+    infeasible_reason : str
+        Why it is infeasible (empty when feasible).
+    margins : dict[str, Margin]
+        One entry per limit that applies.
+    binding : str or None
+        Name of the limit with the smallest normalised margin.
+    choked : bool
+    choke_location : str
+    converged : bool
+        The flow split converged.
+    iterations : int
+    residual_history : list of float
+    warnings : list of ModelWarning
+    provenance : Provenance
+    th : ThermalHydraulicSolution or None
+        The full thermal-hydraulic solution (None if there was nothing to solve, e.g. zero flow).
+    """
+
+    P: float
+    feasible: bool
+    infeasible_reason: str
+    margins: dict[str, Margin]
+    binding: str | None
+    choked: bool
+    choke_location: str
+    converged: bool
+    iterations: int
+    residual_history: list[float]
+    warnings: list[ModelWarning]
+    provenance: Provenance
+    th: ThermalHydraulicSolution | None = None
+
+    def _solved(self) -> ThermalHydraulicSolution:
+        if self.th is None:
+            raise AttributeError(f"no thermal-hydraulic solution: {self.infeasible_reason}")
+        return self.th
+
+    @property
+    def exit(self) -> ExitState:
+        """Exit air per ring and mixed out."""
+        return self._solved().exit
+
+    @property
+    def profiles(self) -> ChannelProfiles:
+        """Axial profiles per ring and for the hot channel."""
+        return self._solved().profiles
+
+    @property
+    def structure(self) -> StructureResult:
+        """Peak thermal stress in the unit cell."""
+        return self._solved().structure
+
+    @property
+    def bypass(self) -> BypassResult:
+        """Reflector and drum cooling estimate."""
+        return self._solved().bypass
+
+    @property
+    def tau_thermal(self) -> float:
+        """Core thermal time constant [s]."""
+        return self._solved().tau_thermal

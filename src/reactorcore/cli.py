@@ -1,7 +1,10 @@
 """Command-line interface: ``reactorcore <command> ...``.
 
-Phase 1 provides ``validate``, which loads a scenario, resolves its materials and lists any
-placeholder data. ``run`` (evaluate, capability, size, sweep) arrives in Phase 2 and later.
+* ``validate`` loads a scenario, resolves its materials and lists any placeholder data.
+* ``run`` evaluates a scenario and writes the result files (Phase 2: ``--mode evaluate``;
+  capability, size and sweep follow in Phase 4).
+
+Exit codes: 0 = solved and feasible, 1 = solved but infeasible, 2 = input error.
 """
 
 from __future__ import annotations
@@ -14,8 +17,10 @@ from pathlib import Path
 from typing import TextIO
 
 from reactorcore.errors import ReactorModelError
+from reactorcore.io.results_io import ResultWriter
 from reactorcore.io.scenario_file import ScenarioFile
 from reactorcore.materials.loader import MaterialLibrary
+from reactorcore.modes import CoreModel
 
 __all__ = ["CommandLine", "main"]
 
@@ -24,6 +29,7 @@ class CommandLine:
     """The ``reactorcore`` command. Each subcommand is one method, returning an exit code."""
 
     EXIT_OK = 0
+    EXIT_INFEASIBLE = 1
     EXIT_INPUT_ERROR = 2
 
     def __init__(self, out: TextIO | None = None, err: TextIO | None = None) -> None:
@@ -46,6 +52,11 @@ class CommandLine:
             default=[],
             help="extra material-card directory (searched before the bundled cards)",
         )
+
+        run = sub.add_parser("run", help="evaluate a scenario and write the results")
+        run.add_argument("scenario", type=Path)
+        run.add_argument("-o", "--outdir", type=Path, required=True, help="output directory")
+        run.add_argument("--mode", choices=["evaluate"], default="evaluate")
         return parser
 
     def run(self, argv: Sequence[str] | None = None) -> int:
@@ -74,6 +85,16 @@ class CommandLine:
             status = f"PLACEHOLDER: {', '.join(placeholders)}" if placeholders else "sourced"
             self.out.write(f"  material {cid:<8} v{card.version:<5} {card.category:<10} {status}\n")
         return self.EXIT_OK
+
+    def cmd_run(self, args: argparse.Namespace) -> int:
+        """Evaluate the scenario and write result.npz, margins.csv, profiles.csv, summary.txt."""
+        scenario = ScenarioFile.load(args.scenario)
+        result = CoreModel(scenario).evaluate()
+        ResultWriter().write(result, args.outdir, scenario)
+        verdict = "feasible" if result.feasible else f"INFEASIBLE ({result.infeasible_reason})"
+        self.out.write(f"scenario '{scenario.name}': {verdict}; binding: {result.binding}\n")
+        self.out.write(f"results written to {args.outdir}\n")
+        return self.EXIT_OK if result.feasible else self.EXIT_INFEASIBLE
 
 
 def main(argv: Sequence[str] | None = None) -> int:
