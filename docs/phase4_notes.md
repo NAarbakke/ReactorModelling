@@ -106,41 +106,38 @@ follows OpenMC's worth curve; excess and shutdown margin are end-point values an
 
 ## Performance
 
-Measured on the reference design, 8-core laptop, CPU otherwise idle:
+Measured on the reference design, 8-core laptop, CPU otherwise idle, after the speed-ups below:
 
-| run | time |
-|---|---|
-| `evaluate`, prescribed shape | 0.94 s |
-| `evaluate`, coupled | **7.7 s** |
-| `evaluate`, coupled, warm-started from a previous result | 2.65 s |
+| run | before | now |
+|---|---:|---:|
+| `evaluate`, prescribed shape | 0.94 s | 0.21 s |
+| `evaluate`, coupled | 7.7 s | **3.7 s** |
+| coupled re-solve warm-started from a nearby state (+ reactivity report) | 2.65 s + 1.0 s | 1.6 s + 1.0 s |
+| fast test suite | 139 s | 50 s |
 
-Profile of the coupled run (9.1 s under the profiler):
-* thermal-hydraulics: 4 solves × 1.1 s = 4.6 s;
-* neutronics: 20 eigenvalue solves × 0.22 s = 4.4 s, of which:
-  * 8 in the initial Brent search;
-  * 5 in the loop and the slope seed;
-  * 7 in the reactivity outputs (excess, cold, shutdown, 4 for the coefficients).
+What changed (all exact to rounding; the regression record still holds at 1e-5):
 
-The spec target (0.5 s) is missed by about 15×. Options, not taken without approval:
+1. **Numba kernel for the channel ODE** (`th/kernels.py`). The local algebra (static T, gas
+   properties, wall temperature, friction, d ln V/dz) runs as one compiled loop. 4.0 s → 0.7 s
+   per coupled run. It covers the default models (air mixture with the fitted transport laws;
+   smooth, Colebrook, none or constant friction; Gnielinski) and falls back to numpy for anything
+   else. `tests/th/test_kernels.py` keeps both paths equal to 1e-11. The compiled code is cached
+   in `__pycache__`; the first use in a new process loads it in about 1.7 s.
+2. **Cross-section tables cached per temperature field** (`CoreNeutronics`). Moving the drums at
+   fixed temperatures (critical search, reactivity scans) no longer re-interpolates: 0.72 s → 0.24 s.
+3. **Symmetric LU ordering** for the group diffusion matrices (minimum degree on A + Aᵀ): 40 %
+   less fill, about 35 % faster factorisation and solves.
 
-1. **Warm-start the thermal-hydraulics** inside the loop: reuse the flow split G and the ODE grid
-   from the previous iteration. That removes the scout solve and most split iterations, about
-   −50 % on later TH solves. No new dependency.
-2. **Neutronics:** reuse the LU factors when only θ changes (the drums change only a few cells),
-   and skip the reactivity coefficients inside `capability`/`size`/`sweep` unless asked. About
-   −40 % of the neutronics time.
-3. **Numba** on the channel ODE right-hand side: likely 5-10× on the TH. Needs your approval (new
-   dependency).
-4. **Fewer groups** for the fast path (e.g. 4 collapsed from 8), at some accuracy cost.
-
-Together, 1 + 2 + 3 could plausibly reach about 1 s coupled and well under 0.5 s warm-started,
-which is the case that matters for sweeps and the interactive site.
+What is left in a coupled run: 21 eigenvalue solves (8 LU factorisations each, 1.0 s; sweeps 0.75 s),
+cross-section mixing 0.36 s and the thermal-hydraulics 1.2 s. The next step would be fewer
+eigenvalue solves (e.g. reuse the slope from a warm start instead of the Brent search, skip the
+reactivity coefficients inside `capability`/`size`/`sweep` unless asked), not faster kernels. The
+spec target of 0.5 s is still missed for the coupled path; the prescribed path meets it.
 
 ## Open questions
 
-1. **Performance:** which of the options above to take (Numba needs your approval)?
-2. **Reactivity limits in diffusion** are pessimistic by about the cross-check gap (Phase 3
+1. **Reactivity limits in diffusion** are pessimistic by about the cross-check gap (Phase 3
    notes, open questions 1-2). The worth curve is now calibrated; the total worth and the
    drums-out k are still low. Calibrate those too, or carry the bias as an uncertainty margin?
-3. **Burnup allowance** is a placeholder (α_BU = 0.5 × 1.2 g/MWd). Keep it until Phase 6, or would
+2. **Burnup allowance** is a placeholder (α_BU = 0.5 × 1.2 g/MWd). Keep it until Phase 6, or would
    you like a different value?

@@ -249,3 +249,34 @@ def test_missing_material_names_the_generator(
     )
     with pytest.raises(XSLibraryError, match=r"generate_xs\.py"):
         CoreNeutronics(reference_scenario.design, lib)
+
+
+def test_xs_interpolation_reused_for_the_same_temperatures(
+    reference_scenario: Scenario, test_library: XSLibrary, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Moving the drums at fixed temperatures must not re-interpolate the tables, and a new
+    temperature field (even the same array object, changed in place) must."""
+    from reactorcore.neutronics.xslib import MaterialXSTable
+
+    calls = []
+    original = MaterialXSTable.at
+
+    def counting(self: MaterialXSTable, T: object, enrichment: float | None = None) -> object:
+        calls.append(self.material)
+        return original(self, T, enrichment)
+
+    monkeypatch.setattr(MaterialXSTable, "at", counting)
+    model = CoreNeutronics(reference_scenario.design, test_library)
+    T_fuel = np.full(model.layout.mesh.shape, 900.0)
+    T = {**model.reference_temperatures(900.0), "un": T_fuel}
+    a, _ = model.cross_sections(10.0, T)
+    first = len(calls)
+    b, _ = model.cross_sections(150.0, T)
+    assert len(calls) == first
+    assert not np.allclose(a.sigma_t, b.sigma_t)  # the drums still move
+
+    T_fuel += 300.0  # same object, new values
+    c, _ = model.cross_sections(150.0, T)
+    assert len(calls) > first
+    fresh = CoreNeutronics(reference_scenario.design, test_library).cross_sections(150.0, T)[0]
+    np.testing.assert_array_equal(c.sigma_t, fresh.sigma_t)

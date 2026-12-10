@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "Systems model of an air-cooled fast reactor core: neutronics + thermal-hydraulics"
 readme = "README.md"
 requires-python = ">=3.11"
-dependencies = ["numpy>=1.26", "scipy>=1.11"]
+dependencies = ["numpy>=1.26", "scipy>=1.11", "numba>=0.60"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.5", "mypy>=1.10", "pre-commit>=3"]
