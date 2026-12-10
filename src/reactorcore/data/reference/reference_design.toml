@@ -70,6 +70,14 @@ absorber_arc_deg = 120.0
 absorber_material = "b4c"
 theta_deg = 90.0
 
+# Blend weight of the smeared drums in the diffusion model, calibrated to full OpenMC (explicit drums)
+# at 900 K by tools/drum_worth_curve.py. It makes the diffusion worth curve follow OpenMC's shape;
+# the total worth stays the diffusion value (25 % low, see docs/phase3_notes.md).
+[design.drums.weight_curve]
+theta_deg = [0.0, 30.0, 60.0, 90.0, 120.0, 150.0, 180.0]
+weight = [0.0, 0.1914, 0.5618, 0.8270, 0.9584, 0.9951, 1.0]
+source = "calibrated to OpenMC (explicit drums) by tools/drum_worth_curve.py: design 'reference', library endfb80_8g, every material at 900 K, OpenMC k = 0.93924/0.94668/0.96684/0.99294/1.02083/1.04358/1.05252 at 0-180 deg"
+
 [design.bypass]
 mdot_fraction = 0.15
 power_fraction_outside_fuel = 0.03
