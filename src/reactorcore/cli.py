@@ -86,6 +86,16 @@ class CommandLine:
         )
         run.add_argument("--n-initial", type=int, default=None, help="size: coarse grid points")
         run.add_argument("--max-iter", type=int, default=30, help="size: optimiser iterations")
+
+        serve = sub.add_parser("serve", help="start the interactive site on this machine")
+        serve.add_argument("--port", type=int, default=8765)
+        serve.add_argument(
+            "--static", type=Path, default=None, help="built front end (default: web/dist)"
+        )
+        serve.add_argument("--no-browser", action="store_true", help="do not open a browser")
+        serve.add_argument(
+            "--no-warmup", action="store_true", help="skip loading the compiled kernels first"
+        )
         return parser
 
     def run(self, argv: Sequence[str] | None = None) -> int:
@@ -232,6 +242,46 @@ class CommandLine:
         (outdir / "size.txt").write_text("\n".join(lines) + "\n")
         self.out.write("; ".join(lines[:3]) + "\n")
         return self.EXIT_OK if out.feasible else self.EXIT_INFEASIBLE
+
+    # --- serve ------------------------------------------------------------------------------
+    HOST = "127.0.0.1"  # local only: the site is not meant to be reachable from the network
+
+    @staticmethod
+    def default_static_dir() -> Path:
+        """``web/dist`` of the source checkout this package runs from, or of the cwd."""
+        repo = Path(__file__).resolve().parents[2] / "web" / "dist"
+        return repo if repo.is_dir() else Path.cwd() / "web" / "dist"
+
+    def cmd_serve(self, args: argparse.Namespace) -> int:
+        """Run the API and the front end with uvicorn until interrupted."""
+        try:
+            import uvicorn
+
+            from reactorcore.api import Session, create_app
+        except ImportError as exc:
+            raise InputError(
+                f"the site needs the web extra: pip install -e '.[web]' ({exc})"
+            ) from exc
+        static = args.static or self.default_static_dir()
+        if not (static / "index.html").is_file():
+            self.out.write(
+                f"no built front end in {static}: the API runs alone. Build it with "
+                "'cd web && npm install && npm run build'.\n"
+            )
+        session = Session()
+        if not args.no_warmup:
+            self.out.write("loading the compiled kernels and the reference design...\n")
+            session.evaluate(ScenarioFile.load(ScenarioFile.reference_path()))
+        url = f"http://{self.HOST}:{args.port}"
+        self.out.write(f"reactorcore site at {url}  (Ctrl+C to stop)\n")
+        if not args.no_browser:
+            import threading
+            import webbrowser
+
+            threading.Timer(1.0, webbrowser.open, (url,)).start()
+        uvicorn.run(create_app(session, static), host=self.HOST, port=args.port)
+        session.jobs.shutdown()
+        return self.EXIT_OK
 
 
 def main(argv: Sequence[str] | None = None) -> int:

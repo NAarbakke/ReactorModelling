@@ -20,3 +20,7 @@ nuclear_data/
 
 # git worktrees for parallel phase work
 .worktrees/
+
+# web front end
+web/node_modules/
+web/dist/

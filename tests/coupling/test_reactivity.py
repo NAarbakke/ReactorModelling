@@ -94,3 +94,19 @@ def test_leakage_is_positive_and_less_than_production(report: NeutronicsReport) 
     assert np.all(leak >= 0.0)
     assert 0.0 < report.leakage_fraction < 1.0
     assert float(np.sum(leak)) == pytest.approx(report.leakage_fraction * report.production_rate)
+
+
+def test_worth_curve_passes_through_the_report_points(
+    solver: CoupledSolver,
+    coupled: CoupledSolution,
+    reference_scenario: Scenario,
+    report: NeutronicsReport,
+) -> None:
+    thetas = (0.0, 45.0, coupled.theta_deg, 135.0, 180.0)
+    curve = ReactivityAnalysis(solver).worth_curve(coupled, reference_scenario.inlet, thetas)
+    assert curve.theta_deg == thetas
+    assert np.all(np.diff(curve.k_hot) > 0) and np.all(np.diff(curve.k_cold) > 0)
+    assert curve.k_hot[2] == pytest.approx(coupled.k, abs=2e-5)  # critical angle
+    assert curve.k_hot[-1] == pytest.approx(report.k_hot_drums_out, abs=1e-7)
+    assert curve.k_cold[0] == pytest.approx(report.k_cold_shutdown, abs=1e-7)
+    assert curve.theta_critical_deg == coupled.theta_deg
