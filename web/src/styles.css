@@ -244,3 +244,13 @@ table.data th:first-child, table.data td:first-child { text-align: left; }
 table.data th { color: var(--text-tertiary); font-weight: 500; }
 .muted { color: var(--text-tertiary); }
 .empty { color: var(--text-tertiary); padding: 32px; text-align: center; }
+
+/* model limits: always visible next to the numbers they qualify */
+.limits { border: 1px solid var(--border); border-left: 3px solid var(--warning); border-radius: 8px;
+  background: var(--surface-1); padding: 10px 14px; font-size: 12.5px; color: var(--text-secondary); }
+.limits h3 { margin: 0 0 4px; font-size: 13px; color: var(--text-primary); font-weight: 600; }
+.limits h3 .muted { font-weight: 400; font-size: 12px; margin-left: 6px; }
+.limits ul { margin: 4px 0; padding-left: 18px; }
+.limits li { margin: 2px 0; line-height: 1.45; }
+.limits .src { font-size: 11px; }
+.tile .flag { color: var(--text-tertiary); font-size: 11px; margin-left: 4px; cursor: help; }

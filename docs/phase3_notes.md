@@ -134,11 +134,15 @@ drums or the reflector a lot.
 
 ## Open questions
 
-1. **Total drum worth** is 25 % low in diffusion even with the curve. Options: a worth scale
-   factor from OpenMC, which is a further calibration, or a 3D model with explicit drums (Phase 6).
+1. **Total drum worth** is 25 % low in diffusion even with the curve. Decided (Phase 6): not
+   calibrated. The gap is reported with every coupled result instead (`model_uncertainty`
+   warnings from `data/reference/openmc_crosscheck.toml`, shown on the site's Overview and Drum
+   worth tabs). A finer mesh does not close it (160 radial cells: 8 458 pcm against 8 590 at 40), so
+   it comes from the region-averaged 8-group constants, the same cause as the edge spike.
 2. **Edge spike.** Options: (a) more fuel regions near the edge (0.5 cm rings), (b) more groups in
    the thermal and epithermal range, (c) a hot-channel factor on the edge row from the OpenMC
-   peaking, (d) accept and report it as model uncertainty (the current position).
+   peaking, (d) accept and report it as model uncertainty. Decided: (d), reported with every
+   coupled result as a `model_uncertainty` warning.
 3. **Reference design D** has about 5 % excess reactivity in OpenMC (drums out, 900 K). Diffusion
    gives 0.9 % (k = 1.009), so checks against the 1 % excess limit are pessimistic in diffusion
    by about the cross-check gap.

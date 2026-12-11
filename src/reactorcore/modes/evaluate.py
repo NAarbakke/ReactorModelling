@@ -20,6 +20,7 @@ from reactorcore.model.requirements import HotChannelFactors, Limits, Mission
 from reactorcore.model.scenario import Scenario
 from reactorcore.model.settings import SolverSettings
 from reactorcore.modes.margins import ReactivityMargins, ThermalHydraulicMargins
+from reactorcore.neutronics.uncertainty import CrossCheckRecord
 from reactorcore.neutronics.xslib import XSLibrary
 from reactorcore.results import CoreResult, Provenance, code_version, find_binding
 from reactorcore.th.core_th import CoreThermalHydraulics
@@ -162,6 +163,8 @@ class CoreModel:
         scn = self.scenario
         margins = ThermalHydraulicMargins(scn.limits, self.materials).build(th)
         warnings = list(coupled.warnings if coupled is not None else th.warnings)
+        if coupled is not None:
+            warnings += CrossCheckRecord.reference().warnings()
         if report is not None:
             margins += ReactivityMargins(scn.limits, scn.mission).build(report)
             warnings += self._burnup_warning()

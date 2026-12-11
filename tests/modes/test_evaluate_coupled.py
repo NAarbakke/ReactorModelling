@@ -122,3 +122,19 @@ def test_a_choked_core_is_infeasible_not_an_error(
     assert "choked" in result.infeasible_reason
     assert result.coupled is not None and result.coupled.outcome == "choked"
     assert result.neutronics is None  # no reactivity report on a choked state
+
+
+def test_coupled_results_state_the_diffusion_model_limits(result: CoreResult) -> None:
+    codes = [w.code for w in result.warnings]
+    assert codes.count(WarningCode.MODEL_UNCERTAINTY) == 2
+
+
+def test_prescribed_results_do_not_carry_the_neutronics_limits(
+    reference_scenario: Scenario,
+) -> None:
+    scn = dataclasses.replace(
+        reference_scenario,
+        settings=dataclasses.replace(reference_scenario.settings, power_shape="prescribed"),
+    )
+    result = CoreModel(scn).evaluate()
+    assert WarningCode.MODEL_UNCERTAINTY not in {w.code for w in result.warnings}

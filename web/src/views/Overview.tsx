@@ -2,15 +2,16 @@ import { useEffect, useMemo, useState } from "react";
 import { Cutaway } from "../charts/Cutaway";
 import { buildField, FIELD_LABELS, type FieldKind } from "../charts/fields";
 import { MarginBars, MARGIN_LABELS } from "../charts/MarginBars";
+import { ModelLimits, modelLimits } from "../components/ModelLimits";
 import { Panel } from "../components/Panel";
 import type { ColorMap } from "../lib/colors";
 import { fmt, fmtPcm } from "../lib/format";
 import { useModel } from "../state";
 
-function Tile({ k, v, u, title }: { k: string; v: string; u?: string; title?: string }) {
+function Tile({ k, v, u, title, flag }: { k: string; v: string; u?: string; title?: string; flag?: string }) {
   return (
     <div className="tile" title={title}>
-      <div className="k">{k}</div>
+      <div className="k">{k}{flag && <span className="flag" title={flag}>⚠ {flag}</span>}</div>
       <div className="v">{v}{u && <span className="u">{u}</span>}</div>
     </div>
   );
@@ -31,6 +32,7 @@ export function Overview() {
   const s = result?.summary;
   const n = result?.neutronics;
   const fuel = result?.margins.find((m) => m.name === "T_fuel_max");
+  const limited = modelLimits(result?.warnings).length > 0;
   return (
     <>
       {s && (
@@ -46,14 +48,14 @@ export function Overview() {
               {s.binding ? `binding: ${MARGIN_LABELS[s.binding] ?? s.binding}` : s.infeasible_reason}
             </div>
           </div>
-          <Tile k="Peak fuel temperature" v={fmt(fuel?.value)} u="K" />
+          <Tile k="Peak fuel temperature" v={fmt(fuel?.value)} u="K" flag={limited ? "non-conservative" : undefined} />
           <Tile k="Mixed exit temperature" v={fmt(s.T0_out)} u="K" />
           <Tile k="Pressure loss Δp₀/p₀" v={fmt(s.dp0_over_p0 == null ? null : s.dp0_over_p0 * 100, 3)} u="%" />
           {n ? (
             <>
               <Tile k="Critical drum angle (hot)" v={fmt(s.theta_deg, 4)} u="°" />
-              <Tile k="Hot excess reactivity" v={fmtPcm(n.excess_reactivity_pcm)} />
-              <Tile k="Cold shutdown margin" v={fmtPcm(n.shutdown_margin_pcm)} />
+              <Tile k="Hot excess reactivity" v={fmtPcm(n.excess_reactivity_pcm)} flag={limited ? "pessimistic" : undefined} />
+              <Tile k="Cold shutdown margin" v={fmtPcm(n.shutdown_margin_pcm)} flag={limited ? "optimistic" : undefined} />
               <Tile k="Temperature coefficient" v={fmt(n.alpha_T_pcm_per_K, 3)} u="pcm/K" />
             </>
           ) : (
@@ -62,6 +64,7 @@ export function Overview() {
         </div>
       )}
       <div style={{ display: "grid", gap: 16 }}>
+        {!stale && <ModelLimits warnings={result?.warnings} />}
         <Panel
           title="Core cutaway"
           sub={field ? `${FIELD_LABELS[kind]} · ${field.source === "mesh" ? "neutronics mesh" : "thermal rings"}` : "geometry"}
