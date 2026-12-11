@@ -142,8 +142,8 @@ class Session:
         key = f"{Sweep.key(scenario)}|{n_points}"
         if key not in self._worth:
             result = self.evaluate(scenario)
-            if result.coupled is None:
-                raise InputError(f"no coupled state: {result.infeasible_reason}")
+            if result.coupled is None or result.neutronics is None:
+                raise InputError(f"no coupled state to scan: {result.infeasible_reason}")
             solver = CoupledSolver(
                 scenario.design,
                 scenario.settings,
