@@ -283,4 +283,5 @@ class SweepView:
             "binding": s.binding.tolist(),
             "outputs": s.outputs,
             "evaluations": s.evaluations,
+            "errors": [[iy, ix, msg] for (iy, ix), msg in s.errors.items()],
         }

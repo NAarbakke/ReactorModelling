@@ -108,6 +108,9 @@ class SweepResult:
         Keyed by (iy, ix).
     evaluations : int
         Points solved in this run (the rest came from the cache).
+    errors : dict of (int, int) to str
+        Points whose inputs are invalid (e.g. a web below the minimum): infeasible, binding
+        ``"invalid input"``, outputs NaN.
     """
 
     x: SweepAxis
@@ -117,6 +120,7 @@ class SweepResult:
     outputs: dict[str, FloatArray]
     results: dict[tuple[int, int], CoreResult] = field(default_factory=dict)
     evaluations: int = 0
+    errors: dict[tuple[int, int], str] = field(default_factory=dict)
 
 
 class Sweep:
@@ -175,11 +179,19 @@ class Sweep:
         binding = np.full((ny, nx), None, dtype=object)
         grids = {name: np.full((ny, nx), math.nan) for name in self.outputs}
         results: dict[tuple[int, int], CoreResult] = {}
+        errors: dict[tuple[int, int], str] = {}
         solved = 0
         for iy, yv in enumerate(self.y.values):
             warm: CoreResult | None = None
             for ix, xv in enumerate(self.x.values):
-                scn = self.point(xv, yv)
+                try:
+                    scn = self.point(xv, yv)
+                except InputError as exc:  # an invalid design: shade it, solve the rest
+                    errors[(iy, ix)] = str(exc)
+                    binding[iy, ix] = "invalid input"
+                    if progress is not None:
+                        progress(iy * nx + ix + 1, nx * ny)
+                    continue
                 key = self.key(scn)
                 if key not in self.cache:
                     self.cache[key] = self._solve(scn, warm)
@@ -193,4 +205,4 @@ class Sweep:
                     grids[name][iy, ix] = fn(r)
                 if progress is not None:
                     progress(iy * nx + ix + 1, nx * ny)
-        return SweepResult(self.x, self.y, feasible, binding, grids, results, solved)
+        return SweepResult(self.x, self.y, feasible, binding, grids, results, solved, errors)
