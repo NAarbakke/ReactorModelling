@@ -1,0 +1,64 @@
+// Drive the running site (reactorcore serve) through every view and save screenshots.
+//   PLAYWRIGHT_BROWSERS_PATH=web/.playwright node web/scripts/smoke.mjs [url]
+// Screenshots go to web/screenshots/; console errors are printed and fail the run.
+import { mkdirSync } from "node:fs";
+import { chromium } from "playwright-core";
+
+const url = process.argv[2] ?? "http://127.0.0.1:8765/";
+const out = new URL("../screenshots/", import.meta.url).pathname;
+mkdirSync(out, { recursive: true });
+
+const browser = await chromium.launch();
+const page = await browser.newPage({ viewport: { width: 1480, height: 1000 } });
+const errors = [];
+page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+page.on("pageerror", (e) => errors.push(String(e)));
+
+const shot = async (name) => {
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${out}${name}.png`, fullPage: true });
+  console.log(`screenshot ${name}`);
+};
+const tab = (label) => page.getByRole("tab", { name: label }).click();
+
+await page.goto(url);
+await page.evaluate(() => localStorage.clear());
+await page.reload();
+await page.getByRole("button", { name: "Run", exact: true }).click();
+await page.getByText(/Feasible|Infeasible/).first().waitFor({ timeout: 60_000 });
+await shot("1-overview");
+
+await tab("Axial profiles");
+await page.getByText("Peak fuel temperature").first().waitFor();
+await shot("2-profiles");
+
+await tab("Neutron flux");
+await page.getByText("Group 1").waitFor();
+await shot("3-flux");
+
+await tab("Drum worth");
+await page.getByText("Drum worth curve").waitFor({ timeout: 90_000 });
+await shot("4-drums");
+
+await tab("Details & warnings");
+await shot("5-details");
+
+await tab("Design-space map");
+await page.getByLabel("x axis points").fill("3");
+await page.getByLabel("y axis points").fill("3");
+await page.getByRole("button", { name: "Run sweep" }).click();
+await page.getByText(/solved, rest cached/).waitFor({ timeout: 240_000 });
+await shot("6-design-map");
+
+await page.getByRole("button", { name: "dark" }).click();
+await tab("Overview");
+await shot("7-overview-dark");
+await tab("Axial profiles");
+await shot("8-profiles-dark");
+
+await browser.close();
+if (errors.length) {
+  console.error("console errors:\n" + errors.join("\n"));
+  process.exit(1);
+}
+console.log("no console errors");

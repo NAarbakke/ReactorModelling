@@ -24,3 +24,6 @@ nuclear_data/
 # web front end
 web/node_modules/
 web/dist/
+web/.playwright/
+web/screenshots/
+web/*.tsbuildinfo

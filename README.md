@@ -84,6 +84,21 @@ un = MaterialLibrary().get("un")
 un.k(1200.0)  # W/(m K)
 ```
 
+## Interactive site
+
+A local web front end (React + TypeScript, served by a FastAPI app on 127.0.0.1) shows the core
+cutaway, axial profiles, flux per group, margins, the drum worth curve and a design-space map:
+
+```bash
+.venv/bin/pip install -e ".[web]"
+cd web && npm install && npm run build && cd ..
+reactorcore serve                 # http://127.0.0.1:8765, opens a browser (--no-browser, --port)
+```
+
+For front-end work run `reactorcore serve --no-browser` and `cd web && npm run dev` (Vite on
+:5173, proxying `/api` to :8765). Scenarios open and save as the same TOML the CLI reads. See
+`docs/phase5_notes.md`.
+
 ## Assumptions and validity (so far)
 
 - **Channel flow:** 1D, steady, constant area, thermally perfect air with local c_p and γ. Energy
@@ -116,6 +131,10 @@ un.k(1200.0)  # W/(m K)
 .venv/bin/pytest                 # fast suite (excludes slow and openmc markers)
 .venv/bin/pytest -m slow         # slow tests
 .venv/bin/ruff check . && .venv/bin/mypy
+cd web && npm test && npx tsc --noEmit -p .     # front end
+# with the site running: drive every view in headless Chromium, screenshots to web/screenshots/
+PLAYWRIGHT_BROWSERS_PATH=web/.playwright npx --prefix web playwright-core install chromium-headless-shell
+PLAYWRIGHT_BROWSERS_PATH=web/.playwright node web/scripts/smoke.mjs
 ```
 
 Conventions are recorded in `docs/conventions.md`.
