@@ -89,3 +89,17 @@ def test_a_repeated_sweep_comes_from_the_cache(
 def test_sweep_axis_needs_values() -> None:
     with pytest.raises(InputError):
         SweepAxis("demand.P", ())
+
+
+def test_invalid_points_are_infeasible_not_fatal(base: Scenario) -> None:
+    """Channels wider than the pitch allows are an invalid design: that point is shaded, the
+    rest of the map is still solved."""
+    pitch = base.design.channels.pitch
+    x = SweepAxis("design.channels.d_channel", (0.003, pitch))  # second: zero web
+    y = SweepAxis("inlet.mdot", (40.0,))
+    result = Sweep(base, x, y).run()
+    assert result.feasible[0, 0]
+    assert not result.feasible[0, 1]
+    assert result.binding[0, 1] == "invalid input"
+    assert np.isnan(result.outputs["T_fuel_max"][0, 1])
+    assert (0, 1) in result.errors and "web" in result.errors[(0, 1)]

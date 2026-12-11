@@ -14,6 +14,7 @@ Files (plan §5):
 from __future__ import annotations
 
 import csv
+import io
 import math
 from pathlib import Path
 
@@ -55,17 +56,24 @@ class ResultWriter:
         """Write every file; return their paths. The directory is created if needed."""
         out = Path(outdir)
         out.mkdir(parents=True, exist_ok=True)
-        paths = [
-            self.write_npz(result, out / "result.npz"),
-            self.write_margins(result, out / "margins.csv"),
-            self.write_summary(result, out / "summary.txt"),
-        ]
-        if result.th is not None:
-            paths.append(self.write_profiles(result, out / "profiles.csv"))
-        if scenario is not None:
-            ScenarioFile.save(scenario, out / "scenario.toml", header="inputs of this run")
-            paths.append(out / "scenario.toml")
+        paths = []
+        for name, data in self.contents(result, scenario).items():
+            (out / name).write_bytes(data)
+            paths.append(out / name)
         return paths
+
+    def contents(self, result: CoreResult, scenario: Scenario | None = None) -> dict[str, bytes]:
+        """Every file of :meth:`write`, rendered in memory (file name → bytes)."""
+        files = {
+            "result.npz": self.npz_bytes(result),
+            "margins.csv": self.margins_csv(result).encode(),
+            "summary.txt": SummaryText(result).render().encode(),
+        }
+        if result.th is not None:
+            files["profiles.csv"] = self.profiles_csv(result).encode()
+        if scenario is not None:
+            files["scenario.toml"] = ScenarioFile.dumps(scenario, "inputs of this run").encode()
+        return files
 
     # --- individual files -----------------------------------------------------------------
     @staticmethod
@@ -146,12 +154,22 @@ class ResultWriter:
             data[f"neutronics.{name}"] = np.asarray(value)
         return data
 
+    def npz_bytes(self, result: CoreResult) -> bytes:
+        buf = io.BytesIO()
+        np.savez(buf, **self.arrays(result))  # type: ignore[arg-type]
+        return buf.getvalue()
+
     def write_npz(self, result: CoreResult, path: Path) -> Path:
-        np.savez(path, **self.arrays(result))  # type: ignore[arg-type]
+        path.write_bytes(self.npz_bytes(result))
         return path
 
     @staticmethod
     def write_margins(result: CoreResult, path: Path) -> Path:
+        path.write_text(ResultWriter.margins_csv(result), newline="")
+        return path
+
+    @staticmethod
+    def margins_csv(result: CoreResult) -> str:
         fields = [
             "name",
             "value",
@@ -164,7 +182,7 @@ class ResultWriter:
             "binding",
             "location",
         ]
-        with path.open("w", newline="") as fh:
+        with io.StringIO(newline="") as fh:
             writer = csv.writer(fh)
             writer.writerow(fields)
             for m in result.margins.values():
@@ -182,12 +200,17 @@ class ResultWriter:
                         m.location,
                     ]
                 )
-        return path
+            return fh.getvalue()
 
     @staticmethod
     def write_profiles(result: CoreResult, path: Path) -> Path:
+        path.write_text(ResultWriter.profiles_csv(result), newline="")
+        return path
+
+    @staticmethod
+    def profiles_csv(result: CoreResult) -> str:
         prof = result.profiles
-        with path.open("w", newline="") as fh:
+        with io.StringIO(newline="") as fh:
             writer = csv.writer(fh)
             writer.writerow(["channel", "z", *PROFILE_COLUMNS])
             columns = [np.asarray(getattr(prof, c)) for c in PROFILE_COLUMNS]
@@ -196,7 +219,7 @@ class ResultWriter:
                     writer.writerow(
                         [label, repr(float(z)), *(repr(float(c[row, col])) for c in columns)]
                     )
-        return path
+            return fh.getvalue()
 
     def write_summary(self, result: CoreResult, path: Path) -> Path:
         path.write_text(SummaryText(result).render())

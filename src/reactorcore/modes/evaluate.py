@@ -105,7 +105,11 @@ class CoreModel:
         coupled = solver.solve(
             scn.inlet, P, warm_start=getattr(warm, "coupled", None) if warm is not None else None
         )
-        report = ReactivityAnalysis(solver).analyse(coupled, scn.inlet)
+        report = (
+            None
+            if coupled.outcome == "choked"
+            else ReactivityAnalysis(solver).analyse(coupled, scn.inlet)
+        )
         return self._result(
             P,
             coupled.th,
@@ -125,6 +129,8 @@ class CoreModel:
             return [f"cannot be made critical: k = {coupled.k:.4f} with the drums in"]
         if coupled.outcome == "fixed" and coupled.k < 1.0:
             return [f"insufficient reactivity: k = {coupled.k:.4f} at the fixed drum angle"]
+        if coupled.outcome == "choked":
+            return []  # the thermal-hydraulic result already says where it choked
         if not coupled.converged:
             return ["coupled iteration did not converge"]
         return []

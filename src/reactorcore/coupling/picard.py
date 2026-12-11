@@ -55,7 +55,7 @@ from reactorcore.th.solution import ThermalHydraulicSolution
 __all__ = ["CoupledSolution", "CoupledSolver", "Outcome"]
 
 FloatArray = npt.NDArray[np.float64]
-Outcome = Literal["critical", "insufficient_reactivity", "cannot_shut_down", "fixed"]
+Outcome = Literal["critical", "insufficient_reactivity", "cannot_shut_down", "fixed", "choked"]
 
 
 @dataclass(frozen=True)
@@ -66,7 +66,9 @@ class CoupledSolution:
     ----------
     outcome : str
         ``critical`` (drum angle found), ``fixed`` (angle given), or the reason no angle is
-        critical (``insufficient_reactivity`` at 180°, ``cannot_shut_down`` at 0°).
+        critical (``insufficient_reactivity`` at 180°, ``cannot_shut_down`` at 0°), or ``choked``
+        (a thermal iterate choked; ``th`` is that choked solution, the neutronics and temperatures
+        are from the iterate before).
     theta_deg, k : float
         Drum angle and k_eff of the final neutronics solve.
     P : float
@@ -234,6 +236,10 @@ class CoupledSolver:
         for _ in range(s.max_iter):
             shape = self._shape(q)
             th = self.th.solve(inlet, P, shape)
+            if th.choked:
+                # no temperatures past the choke: stop, and report the state as choked
+                outcome = "choked"
+                break
             T = self.temperature_feedback.from_th(th)
             sol, dens = self._neutronics(theta, T, sol)
             q_new = sol.fission_power_shape
@@ -268,7 +274,7 @@ class CoupledSolver:
         assert th is not None
         warnings = list(sol.warnings)
         warnings += [w for w in th.warnings if w not in warnings]
-        if not converged:
+        if not converged and outcome != "choked":
             warnings.append(
                 ModelWarning(
                     WarningCode.CONVERGENCE,

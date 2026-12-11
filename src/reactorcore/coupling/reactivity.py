@@ -24,6 +24,7 @@ cross-section library starts at 600 K, and the inlet air sets the coldest state 
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -34,7 +35,13 @@ from reactorcore.coupling.picard import CoupledSolution, CoupledSolver
 from reactorcore.model.operating_point import CoreInlet
 from reactorcore.neutronics.diffusion import DiffusionOperator
 
-__all__ = ["BurnupAllowance", "FuelInventory", "NeutronicsReport", "ReactivityAnalysis"]
+__all__ = [
+    "BurnupAllowance",
+    "FuelInventory",
+    "NeutronicsReport",
+    "ReactivityAnalysis",
+    "WorthCurve",
+]
 
 FloatArray = npt.NDArray[np.float64]
 
@@ -130,6 +137,27 @@ class NeutronicsReport:
     leakage_fraction: float
 
 
+@dataclass(frozen=True)
+class WorthCurve:
+    """k against drum angle for one coupled state.
+
+    Attributes
+    ----------
+    theta_deg : tuple of float
+    k_hot : ndarray
+        At the state's (hot, operating) temperatures and densities.
+    k_cold : ndarray
+        Every material at the inlet temperature (the shutdown condition).
+    theta_critical_deg : float
+        The state's critical angle (or its fixed angle).
+    """
+
+    theta_deg: tuple[float, ...]
+    k_hot: FloatArray
+    k_cold: FloatArray
+    theta_critical_deg: float
+
+
 class ReactivityAnalysis:
     """Computes the :class:`NeutronicsReport` of a coupled state.
 
@@ -184,6 +212,19 @@ class ReactivityAnalysis:
         op = DiffusionOperator(self.layout.mesh, self.neutronics.bc)
         leak = np.array([op.boundary_leakage(phi[g], D[g] * fr, D[g] * fz) for g in range(len(D))])
         return leak, production
+
+    def worth_curve(
+        self, state: CoupledSolution, inlet: CoreInlet, thetas: Sequence[float]
+    ) -> WorthCurve:
+        """k(θ) hot (at the state) and cold (at the inlet temperature), for the drum worth view."""
+        cold = TemperatureField.isothermal(self.layout, inlet.T0)
+        theta = tuple(float(t) for t in thetas)
+        return WorthCurve(
+            theta_deg=theta,
+            k_hot=np.array([self._k(t, state.temperatures, state) for t in theta]),
+            k_cold=np.array([self._k(t, cold, state) for t in theta]),
+            theta_critical_deg=state.theta_deg,
+        )
 
     def analyse(self, state: CoupledSolution, inlet: CoreInlet) -> NeutronicsReport:
         cold = TemperatureField.isothermal(self.layout, inlet.T0)

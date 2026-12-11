@@ -108,3 +108,17 @@ def test_reactivity_limits_left_unset_are_not_checked(
 def test_default_library_is_the_bundled_one(reference_scenario: Scenario) -> None:
     assert reference_scenario.settings.xs_library == "endfb80_8g"
     assert isinstance(Limits(), Limits)
+
+
+def test_a_choked_core_is_infeasible_not_an_error(
+    scenario: Scenario, test_library: XSLibrary
+) -> None:
+    """Choked flow leaves NaN temperatures downstream of the choke: the coupled solve stops there
+    and the result says 'choked' (it used to crash in the diffusion solver)."""
+    fast = dataclasses.replace(scenario, inlet=dataclasses.replace(scenario.inlet, mdot=150.0))
+    result = CoreModel(fast, library=test_library).evaluate()
+    assert result.choked
+    assert not result.feasible
+    assert "choked" in result.infeasible_reason
+    assert result.coupled is not None and result.coupled.outcome == "choked"
+    assert result.neutronics is None  # no reactivity report on a choked state

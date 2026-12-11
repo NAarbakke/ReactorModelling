@@ -49,8 +49,24 @@ class ScenarioFile:
     @staticmethod
     def save(scenario: Scenario, path: str | Path, header: str = "") -> None:
         """Write a scenario file, with an optional comment ``header``."""
-        text = TomlWriter().dumps(scenario.to_dict(), header=header)
-        Path(path).write_text(text, encoding="utf-8")
+        Path(path).write_text(ScenarioFile.dumps(scenario, header), encoding="utf-8")
+
+    @staticmethod
+    def dumps(scenario: Scenario, header: str = "") -> str:
+        """The scenario file's text."""
+        return TomlWriter().dumps(scenario.to_dict(), header=header)
+
+    @staticmethod
+    def loads(text: str, source: str = "<text>") -> Scenario:
+        """Parse a scenario file's text (errors name ``source`` and the key path)."""
+        try:
+            data = tomllib.loads(text)
+        except tomllib.TOMLDecodeError as exc:
+            raise InputError(f"{source}: invalid TOML: {exc}") from exc
+        try:
+            return Scenario.from_dict(data)
+        except InputError as exc:
+            raise InputError(f"{source}: {exc}") from exc
 
     @staticmethod
     def reference_path() -> Path:
