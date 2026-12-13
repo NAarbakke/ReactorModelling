@@ -34,7 +34,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--batches", type=int, default=300)
     p.add_argument("--inactive", type=int, default=50)
     p.add_argument("--threads", type=int, default=None)
-    p.add_argument("--workdir", type=Path, default=ROOT / "build/openmc/crosscheck")
+    p.add_argument("--workdir", type=Path, default=ROOT / "openmc_runs/crosscheck")
     p.add_argument("--report", type=Path, default=ROOT / "docs/phases/phase3_crosscheck.md")
     p.add_argument("--figure", type=Path, default=ROOT / "docs/figures/crosscheck_power.png")
     return p.parse_args(argv)

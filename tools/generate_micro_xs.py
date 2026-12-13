@@ -30,7 +30,7 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--batches", type=int, default=250)
     p.add_argument("--inactive", type=int, default=50)
     p.add_argument("--threads", type=int, default=None)
-    p.add_argument("--workdir", type=Path, default=ROOT / "build/openmc/micro")
+    p.add_argument("--workdir", type=Path, default=ROOT / "openmc_runs/micro")
     args = p.parse_args(argv)
     if not os.environ.get("OPENMC_CROSS_SECTIONS"):
         os.environ["OPENMC_CROSS_SECTIONS"] = str(

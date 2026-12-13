@@ -157,3 +157,8 @@ PLAYWRIGHT_BROWSERS_PATH=web/.playwright node web/scripts/smoke.mjs
 | `docs/phases/` | The Phase 0 plan, then per-phase notes: decisions, results, checks, open questions |
 | `docs/future_development.md` | Options for later work: the 3D solver, better constants, transients, an engine adapter |
 | `docs/figures/` | Figures referenced by the notes |
+
+`openmc_runs/` (not in git) keeps the OpenMC working runs written by `tools/`: the cross-section
+library, the cross-check, the drum curve, the burnup constants and the depletion check. The model
+never reads them: the results it uses are stored in `src/reactorcore/data/`. Regenerating the runs
+takes hours. `build/` is scratch and can be deleted.

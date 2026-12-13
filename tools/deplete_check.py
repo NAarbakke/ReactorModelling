@@ -20,7 +20,7 @@ OpenMC:
 reactorcore: ``MissionBurnup`` on the diffusion model.
 
 Reports Δρ(t) and the end-of-mission inventories. The numbers are reported, not tuned. Writes
-``build/openmc/deplete/comparison.json``.
+``openmc_runs/deplete/comparison.json``.
 """
 
 from __future__ import annotations
@@ -46,7 +46,7 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--batches", type=int, default=200)
     p.add_argument("--inactive", type=int, default=50)
     p.add_argument("--threads", type=int, default=None)
-    p.add_argument("--workdir", type=Path, default=ROOT / "build/openmc/deplete")
+    p.add_argument("--workdir", type=Path, default=ROOT / "openmc_runs/deplete")
     p.add_argument(
         "--chain", type=Path, default=ROOT / "nuclear_data/chains/chain_endfb80_fast.xml"
     )

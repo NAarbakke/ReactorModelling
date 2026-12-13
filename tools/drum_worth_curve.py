@@ -37,7 +37,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--batches", type=int, default=150)
     p.add_argument("--inactive", type=int, default=50)
     p.add_argument("--threads", type=int, default=None)
-    p.add_argument("--workdir", type=Path, default=ROOT / "build/openmc/drumcurve")
+    p.add_argument("--workdir", type=Path, default=ROOT / "openmc_runs/drumcurve")
     p.add_argument("--out", type=Path, default=ROOT / "build/drum_weight_curve.toml")
     return p.parse_args(argv)
 
