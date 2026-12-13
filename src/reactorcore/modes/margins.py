@@ -98,8 +98,12 @@ class ReactivityMargins:
         self.mission = mission
 
     def burnup_allowance(self, report: NeutronicsReport) -> float:
+        """Reactivity to hold for the mission [Δk/k]: the depletion estimate when the report has
+        one, else the placeholder correlation."""
         if self.mission is None:
             return 0.0
+        if report.burnup is not None:
+            return report.burnup.allowance_pcm * 1e-5
         return BurnupAllowance.reactivity(self.mission.energy_MWd, report.fissile_mass_kg)
 
     def build(self, report: NeutronicsReport) -> list[Margin]:

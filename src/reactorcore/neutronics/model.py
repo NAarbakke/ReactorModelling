@@ -37,6 +37,14 @@ Temperatures = Mapping[str, float | FloatArray]
 
 
 @dataclass(frozen=True)
+class XSPerturbation:
+    """Extra macroscopic absorption and ν-fission per cell, shape (nz, nr, G) [1/m]."""
+
+    d_absorption: FloatArray
+    d_nu_fission: FloatArray
+
+
+@dataclass(frozen=True)
 class NeutronicsSolution:
     """Result of one neutronics solve at a fixed drum angle.
 
@@ -206,8 +214,11 @@ class CoreNeutronics:
         warm_start: NeutronicsSolution | None = None,
         tol_k: float = 1e-6,
         tol_source: float = 1e-5,
+        perturbation: XSPerturbation | None = None,
     ) -> NeutronicsSolution:
         xs, warnings = self.cross_sections(theta_deg, temperatures, density_factors)
+        if perturbation is not None:
+            xs = xs.perturbed(perturbation.d_absorption, perturbation.d_nu_fission)
         fr, fz = self._D_factors()
         solver = EigenSolver(self.layout.mesh, xs, self.bc, fr, fz)
         k0, flux0 = (warm_start.k, warm_start.flux) if warm_start is not None else (1.0, None)

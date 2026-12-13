@@ -164,6 +164,18 @@ export interface Neutronics {
   k: Num;
   outcome: string;
   dk_dtheta: Num;
+  burnup: Burnup | null;
+}
+
+export interface Burnup {
+  times_s: number[];
+  delta_rho_pcm: number[];
+  allowance_pcm: number;
+  breakdown_pcm: Record<string, number>;
+  u235_consumed_kg: number;
+  inventory_kg: Record<string, number>;
+  power_W: number;
+  duration_s: number;
 }
 
 export interface ModelWarning {

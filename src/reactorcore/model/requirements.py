@@ -38,8 +38,9 @@ class HotChannelFactors:
 
 @dataclass(frozen=True, slots=True)
 class Mission:
-    """Energy delivered over the mission [MW·day]. Sets the burnup reactivity allowance (a
-    placeholder model until Phase 6)."""
+    """Energy delivered over the mission [MW·day], at full power (so it lasts E / P). Sets the
+    burnup reactivity allowance (:mod:`reactorcore.depletion.mission`; the short chain is built for
+    missions of up to 48 h)."""
 
     energy_MWd: float
 

@@ -16,7 +16,8 @@ its margin to every limit.
 
 The model starts at the core inlet plenum and ends at the core exit plenum. In scope: channel flow,
 friction, pressure drop and thermal choking. Out of scope: the inlet, compressor, engine cycle,
-nozzle, thrust, shielding, burnup and depletion, and structural FE analysis. Physics and equations
+nozzle, thrust, shielding, long-term depletion, and structural FE analysis. Burnup is estimated
+only over a mission of up to 48 h (short chain, `docs/phase6_notes.md`). Physics and equations
 are in `docs/reactor_modelling_theory.md`. The specification is `docs/reactor_core_model_spec.md`.
 
 ## Install

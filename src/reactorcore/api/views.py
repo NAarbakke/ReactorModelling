@@ -244,8 +244,23 @@ class ResultView:
         rep, c = self.result.neutronics, self.result.coupled
         if rep is None or c is None:
             return None
-        out = dict(vars(rep))
+        out = {k: v for k, v in vars(rep).items() if k != "burnup"}
         out.update(k=c.k, outcome=c.outcome, dk_dtheta=c.dk_dtheta)
+        b = rep.burnup
+        out["burnup"] = (
+            None
+            if b is None
+            else {
+                "times_s": b.times_s.tolist(),
+                "delta_rho_pcm": b.delta_rho_pcm.tolist(),
+                "allowance_pcm": b.allowance_pcm,
+                "breakdown_pcm": dict(b.breakdown_pcm),
+                "u235_consumed_kg": b.u235_consumed_kg,
+                "inventory_kg": dict(b.inventory_kg),
+                "power_W": b.power_W,
+                "duration_s": b.duration_s,
+            }
+        )
         return out
 
 

@@ -1,0 +1,104 @@
+# Short depletion chain for missions <= 48 h
+
+source = "ENDF/B-VIII.0 depletion chain, fast spectrum (OpenMC data, https://anl.box.com/shared/static/x3kp739hr5upmeqpbwx9zk9ep04fnmtg.xml), collapsed by tools/build_short_chain.py: half-lives below 1800 s folded into effective yields; fission yields at 500000 eV"
+tracked = ["U235", "U238", "U239", "Np239", "Pu239", "I135", "Xe135", "Nd149", "Pm149", "Sm149"]
+[nuclides.U235]
+half_life_s = 2.22102e+16
+
+[nuclides.U235.decay]
+
+[nuclides.U235.capture]
+
+[nuclides.U238]
+half_life_s = 1.40999e+17
+
+[nuclides.U238.decay]
+
+[nuclides.U238.capture]
+U239 = 1.0
+
+[nuclides.U239]
+half_life_s = 1407.0
+
+[nuclides.U239.decay]
+Np239 = 1.0
+
+[nuclides.U239.capture]
+
+[nuclides.Np239]
+half_life_s = 203558.4
+
+[nuclides.Np239.decay]
+Pu239 = 1.0
+
+[nuclides.Np239.capture]
+
+[nuclides.Pu239]
+half_life_s = 760854000000.0
+
+[nuclides.Pu239.decay]
+U235 = 0.9999999999969
+
+[nuclides.Pu239.capture]
+
+[nuclides.I135]
+half_life_s = 23652.0
+
+[nuclides.I135.decay]
+Xe135 = 0.9995047327
+
+[nuclides.I135.capture]
+
+[nuclides.Xe135]
+half_life_s = 32904.0
+
+[nuclides.Xe135.decay]
+
+[nuclides.Xe135.capture]
+
+[nuclides.Nd149]
+half_life_s = 6220.8
+
+[nuclides.Nd149.decay]
+Pm149 = 1.0
+
+[nuclides.Nd149.capture]
+
+[nuclides.Pm149]
+half_life_s = 191088.0
+
+[nuclides.Pm149.decay]
+Sm149 = 1.0
+
+[nuclides.Pm149.capture]
+
+[nuclides.Sm149]
+half_life_s = "stable"
+
+[nuclides.Sm149.decay]
+
+[nuclides.Sm149.capture]
+
+[fission_yields.U235]
+energy_eV = 500000.0
+I135 = 0.06288617612834564
+Xe135 = 0.00304637248
+Nd149 = 0.010369162573354547
+Pm149 = 1.63999e-08
+Sm149 = 5.71995e-13
+
+[fission_yields.U238]
+energy_eV = 500000.0
+I135 = 0.06932019020504429
+Xe135 = 0.000268170697
+Nd149 = 0.01627214381442467
+Pm149 = 1.18001e-09
+Sm149 = 1.57001e-14
+
+[fission_yields.Pu239]
+energy_eV = 500000.0
+I135 = 0.06024925102632259
+Xe135 = 0.014989524185
+Nd149 = 0.012383705469493864
+Pm149 = 2.519922e-06
+Sm149 = 9.42934e-10

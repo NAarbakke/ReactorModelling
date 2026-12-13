@@ -41,6 +41,8 @@ src = ["src", "tests"]
 # Drawing code: long annotation f-strings read better unbroken.
 "src/reactorcore/viz/*" = ["E501"]
 "tools/build_material_cards.py" = ["E501"]
+# chain.xml fixture: one nuclide per line reads better than wrapped XML.
+"tests/depletion/test_chain_builder.py" = ["E501"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "N", "NPY", "RUF", "SIM"]

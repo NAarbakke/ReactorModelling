@@ -105,4 +105,4 @@ k_fuel = 1.0
 diameter = 1.0
 
 [mission]
-energy_MWd = 200.0              # e.g. 20 MW for 10 days
+energy_MWd = 24.0               # 48 h at the 12 MW demand (missions are at most 48 h)

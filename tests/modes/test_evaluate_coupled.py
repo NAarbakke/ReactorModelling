@@ -138,3 +138,47 @@ def test_prescribed_results_do_not_carry_the_neutronics_limits(
     )
     result = CoreModel(scn).evaluate()
     assert WarningCode.MODEL_UNCERTAINTY not in {w.code for w in result.warnings}
+
+
+def _with_mission(scn: Scenario, energy_MWd: float) -> Scenario:
+    return dataclasses.replace(scn, mission=Mission(energy_MWd))
+
+
+def test_a_mission_is_depleted_when_microscopic_constants_exist(
+    scenario: Scenario, test_library: XSLibrary
+) -> None:
+    from tests.depletion.test_mission import synthetic_micro
+
+    scn = _with_mission(scenario, 12.0 * 2.0)  # 48 h at 12 MW
+    result = CoreModel(scn, library=test_library, micro=synthetic_micro()).evaluate()
+    burnup = result.neutronics.burnup
+    assert burnup is not None
+    assert burnup.duration_s == pytest.approx(48 * 3600.0, rel=1e-9)
+    excess = result.margins["excess_reactivity"]
+    assert excess.limit == pytest.approx(
+        REACTIVITY_LIMITS["excess_reactivity_min"] + burnup.allowance_pcm * 1e-5
+    )
+    codes = {w.code for w in result.warnings}
+    assert WarningCode.PLACEHOLDER_DATA not in codes or all(
+        "burnup" not in w.message for w in result.warnings if w.code is WarningCode.PLACEHOLDER_DATA
+    )
+    assert any("burnup over 48.0 h" in w.message for w in result.warnings)
+
+
+def test_missions_longer_than_48_hours_are_flagged(
+    scenario: Scenario, test_library: XSLibrary
+) -> None:
+    from tests.depletion.test_mission import synthetic_micro
+
+    scn = _with_mission(scenario, 12.0 * 5.0)  # 5 days
+    result = CoreModel(scn, library=test_library, micro=synthetic_micro()).evaluate()
+    assert any("longer than the 48 h" in w.message for w in result.warnings)
+
+
+def test_without_matching_microscopic_constants_the_placeholder_is_used(
+    scenario: Scenario, test_library: XSLibrary
+) -> None:
+    """The bundled constants have 8 groups; the synthetic test library has 2."""
+    result = CoreModel(_with_mission(scenario, 24.0), library=test_library).evaluate()
+    assert result.neutronics.burnup is None
+    assert any("placeholder" in w.message and "burnup" in w.message for w in result.warnings)

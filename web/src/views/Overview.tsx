@@ -57,6 +57,11 @@ export function Overview() {
               <Tile k="Hot excess reactivity" v={fmtPcm(n.excess_reactivity_pcm)} flag={limited ? "pessimistic" : undefined} />
               <Tile k="Cold shutdown margin" v={fmtPcm(n.shutdown_margin_pcm)} flag={limited ? "optimistic" : undefined} />
               <Tile k="Temperature coefficient" v={fmt(n.alpha_T_pcm_per_K, 3)} u="pcm/K" />
+              {n.burnup && (
+                <Tile k={`Burnup allowance (${fmt(n.burnup.duration_s / 3600, 3)} h)`}
+                  v={fmt(n.burnup.allowance_pcm, 3)} u="pcm"
+                  title="Largest reactivity loss over the mission; it raises the excess-reactivity limit" />
+              )}
             </>
           ) : (
             <Tile k="Power shape" v="prescribed" title="No neutronics: reactivity limits are not checked" />

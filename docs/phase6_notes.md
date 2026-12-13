@@ -26,3 +26,79 @@ reference numbers only indicate how large the gaps are likely to be.
 
 The drum weight curve (Phase 3 notes) stays. It fixes only the shape of the worth curve, and with
 it the critical angle, not its end points.
+
+## Mission burnup (missions up to 48 h)
+
+Replaces the placeholder allowance (0.5 × 1.2 g/MWd × E / M_fissile). The mission is still given
+as energy (`[mission] energy_MWd`, per the spec). It runs at full power, so it lasts E / P. The
+reference mission is now 24 MWd, which is 48 h at 12 MW.
+
+### Method
+
+1. **Short chain** (`data/depletion/short_chain_endfb80.toml`, written by
+   `tools/build_short_chain.py`):
+   * Source: the ENDF/B-VIII.0 fast-spectrum depletion chain from openmc.org/data (downloaded by
+     `tools/get_nuclear_data.sh`).
+   * Tracked nuclides: U-235; U-238 → U-239 → Np-239 → Pu-239; I-135 → Xe-135; Nd-149 → Pm-149
+     → Sm-149.
+   * Untracked precursors with half-lives under 30 min are folded into effective fission yields
+     (500 keV yield sets), and decay branches through short-lived states are folded the same way
+     (e.g. I-135 → Xe-135m → Xe-135).
+   * Check: no untracked nuclide with a half-life between 30 min and 48 h feeds a tracked one.
+2. **Microscopic constants** (`data/xs/endfb80_8g_micro.npz`, written by
+   `tools/generate_micro_xs.py`):
+   * One OpenMC run of the explicit reference design: 900 K, drums at 90°, 50 000 × 250 batches,
+     k = 0.99309 ± 25 pcm.
+   * The tracked nuclides sit in the fuel at trace density.
+   * Tallied per fuel region and per nuclide: 8-group σ_a, σ_f and νσ_f.
+3. **Depletion** (`reactorcore.depletion`):
+   * Start from the coupled state's group flux, scaled to the mission power by κΣ_f.
+   * For each fuel cell, collapse the constants to one group with that flux.
+   * Solve the Bateman equations for every cell at once, using a batched [13/13] Padé matrix
+     exponential (Higham 2005), checked against SciPy.
+4. **Reactivity:**
+   * At each time, re-solve k at the hot critical drum angle and temperatures, with
+     ΔΣ_a = Σ ΔN_i σ_a,i and Δ(νΣ_f) = Σ ΔN_i νσ_f,i added to the fuel cells.
+   * The allowance is the largest loss, −min Δρ(t). It raises the excess-reactivity limit.
+   * At the end of the mission, each group of nuclides is also re-solved alone, to give the
+     breakdown.
+
+The cost is 5 extra eigenvalue solves plus 4 for the breakdown, about 1.3 s, and only for
+scenarios with a mission.
+
+### Reference design (48 h at 12 MW, hot critical state)
+
+| t [h] | 0 | 12 | 24 | 36 | 48 |
+|---|---:|---:|---:|---:|---:|
+| Δρ [pcm] | 0 | −5.4 | −10.9 | −14.8 | −17.4 |
+
+Breakdown at 48 h:
+
+| Nuclides | Δρ [pcm] |
+|---|---:|
+| I-135 / Xe-135 | −10.3 |
+| U-235 burned | −6.9 |
+| U-239, Np-239, Pu-239 | −0.03 |
+| Nd / Pm / Sm-149 | −0.14 |
+
+Inventories:
+
+* U-235 consumed: 28.7 g, which is **1.198 g/MWd**. The usual figure is about 1.2 g/MWd (fission
+  plus capture). Nothing is tuned to it.
+* At the end: Xe-135 0.25 g, I-135 0.19 g, Np-239 6.0 g, Pu-239 1.9 g, Sm-149 0.04 g.
+
+The allowance is 17 pcm. The placeholder gave 8.4 pcm for the same 24 MWd (0.5 × 1.2 g/MWd ×
+24 MWd / 171 kg). It counted only fissile loss, at an assumed sensitivity, and missed Xe-135,
+which carries most of the loss.
+
+Over 48 h, burnup is small next to the reactivity limits. Xe-135 alone is still building up at
+48 h: its equilibrium is reached after about 2-3 days.
+
+### Approximations
+
+* **Constant flux over the mission.** The fissile inventory changes by 0.02 %.
+* **One spectrum for the microscopic constants:** reference design, 900 K, drums at 90°. Each
+  fuel region has its own constants, and the mission uses the hot critical state's flux.
+* **Fission products outside the chain are not counted.** Over 48 h in a fast spectrum, their
+  absorption is small. The OpenMC check below includes all 3 820 nuclides of the chain.
+* **Missions longer than 48 h** are computed but flagged: long-lived fission products are missing.

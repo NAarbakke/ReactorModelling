@@ -12,7 +12,7 @@ const TABS = {
   overview: { label: "Overview", view: Overview },
   profiles: { label: "Axial profiles", view: Profiles },
   flux: { label: "Neutron flux", view: Flux },
-  drums: { label: "Drum worth", view: Drums },
+  drums: { label: "Reactivity", view: Drums },
   map: { label: "Design-space map", view: DesignMap },
   details: { label: "Details & warnings", view: Details },
 } as const;

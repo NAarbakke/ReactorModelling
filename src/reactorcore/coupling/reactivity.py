@@ -26,6 +26,7 @@ from __future__ import annotations
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 import numpy as np
 import numpy.typing as npt
@@ -34,6 +35,9 @@ from reactorcore.coupling.feedback import TemperatureField
 from reactorcore.coupling.picard import CoupledSolution, CoupledSolver
 from reactorcore.model.operating_point import CoreInlet
 from reactorcore.neutronics.diffusion import DiffusionOperator
+
+if TYPE_CHECKING:
+    from reactorcore.depletion.mission import BurnupResult
 
 __all__ = [
     "BurnupAllowance",
@@ -61,8 +65,9 @@ def _rho_pcm(k: float) -> float:
 
 
 class BurnupAllowance:
-    """Reactivity lost to burnup over a mission, Δρ = α_BU · E / M_fissile. PLACEHOLDER (Phase 6
-    replaces it with a depletion estimate).
+    """Reactivity lost to burnup over a mission, Δρ = α_BU · E / M_fissile. PLACEHOLDER, used only
+    when no microscopic constants match the library; otherwise the depletion estimate
+    (:mod:`reactorcore.depletion.mission`) sets the allowance.
 
     α_BU = s · g: g ≈ 1.2 g of U-235 consumed per MW·day (≈ 1.05 g fissioned, plus capture), and
     s = 0.5, the assumed fractional change of k per fractional loss of fissile inventory in a
@@ -135,6 +140,7 @@ class NeutronicsReport:
     leakage_per_group: FloatArray
     production_rate: float
     leakage_fraction: float
+    burnup: BurnupResult | None = None
 
 
 @dataclass(frozen=True)
