@@ -26,7 +26,20 @@ from typing import Any
 
 import numpy as np
 import numpy.typing as npt
-from numba import njit
+
+try:
+    from numba import njit
+
+    HAVE_NUMBA = True
+except ImportError:  # e.g. the openmc conda environment of the tools: fall back to numpy
+    HAVE_NUMBA = False
+
+    def njit(*args: Any, **kwargs: Any) -> Any:  # type: ignore[no-redef]
+        """Stand-in decorator: the kernel is not built without numba (build() returns None)."""
+        if args and callable(args[0]):
+            return args[0]
+        return lambda f: f
+
 
 from reactorcore.gas.air import ThermallyPerfectMixture
 from reactorcore.gas.transport import LogPolynomialFit
@@ -256,7 +269,9 @@ class ChannelKernel:
         heat_transfer: Any,
         wall_iterations: int,
     ) -> ChannelKernel | None:
-        """The kernel for these models, or None if any of them is not covered."""
+        """The kernel for these models, or None if numba is missing or a model is not covered."""
+        if not HAVE_NUMBA:
+            return None
         if type(gas) is not ThermallyPerfectMixture:
             return None
         if type(gas.mu_law) is not LogPolynomialFit or type(gas.k_law) is not LogPolynomialFit:

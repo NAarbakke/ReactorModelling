@@ -42,7 +42,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--inactive", type=int, default=50)
     p.add_argument("--threads", type=int, default=None)
     p.add_argument("--out", type=Path, default=ROOT / "src/reactorcore/data/xs")
-    p.add_argument("--workdir", type=Path, default=ROOT / "build/openmc")
+    p.add_argument("--workdir", type=Path, default=ROOT / "openmc_runs")
     return p.parse_args(argv)
 
 

@@ -18,6 +18,9 @@ results/
 # Nuclear data libraries (large; downloaded by tools/get_nuclear_data.sh)
 nuclear_data/
 
+# OpenMC working runs (statepoints, tallies) behind the data in src/reactorcore/data; written by tools/
+openmc_runs/
+
 # git worktrees for parallel phase work
 .worktrees/
 

@@ -12,6 +12,14 @@ ARCHIVE="$DEST/endfb80.tar.xz"
 SIZE=3383607420  # bytes, from the server on 2026-12-10
 
 mkdir -p "$DEST"
+
+# ENDF/B-VIII.0 depletion chain, fast spectrum (openmc.org/data), for mission burnup (Phase 6)
+CHAIN="$DEST/chains/chain_endfb80_fast.xml"
+if [ ! -f "$CHAIN" ]; then
+    mkdir -p "$DEST/chains"
+    curl -fL --retry 10 -o "$CHAIN" "https://anl.box.com/shared/static/x3kp739hr5upmeqpbwx9zk9ep04fnmtg.xml"
+fi
+
 if [ -n "$(find "$DEST" -name cross_sections.xml -print -quit)" ]; then
     echo "already unpacked: $(find "$DEST" -name cross_sections.xml -print -quit)"
     exit 0

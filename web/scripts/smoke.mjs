@@ -36,8 +36,9 @@ await tab("Neutron flux");
 await page.getByText("Group 1").waitFor();
 await shot("3-flux");
 
-await tab("Drum worth");
+await tab("Reactivity");
 await page.getByText("Drum worth curve").waitFor({ timeout: 90_000 });
+await page.getByText("Mission burnup").waitFor();
 await shot("4-drums");
 
 await tab("Details & warnings");

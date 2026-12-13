@@ -63,6 +63,7 @@ class WarningCode(Enum):
     EQUIVALENT_CYLINDER = "equivalent_cylinder"
     COMPOSITION = "non_standard_composition"
     APPROXIMATION = "approximation"
+    MODEL_UNCERTAINTY = "model_uncertainty"
     CONVERGENCE = "convergence"
 
 

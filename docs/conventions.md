@@ -1,6 +1,6 @@
 # Conventions
 
-These were agreed in Phase 0 (`docs/phase0_plan.md`) and follow-ups. Every new code change follows them.
+These were agreed in Phase 0 (`docs/phases/phase0_plan.md`) and follow-ups. Every new code change follows them.
 
 ## Code style
 

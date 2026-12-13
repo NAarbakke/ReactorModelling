@@ -17,12 +17,16 @@ import csv
 import io
 import math
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import numpy as np
 
 from reactorcore.io.scenario_file import ScenarioFile
 from reactorcore.model.scenario import Scenario
 from reactorcore.results import CoreResult
+
+if TYPE_CHECKING:
+    from reactorcore.depletion.mission import BurnupResult
 
 __all__ = ["ResultWriter"]
 
@@ -151,8 +155,28 @@ class ResultWriter:
             "neutronics.picard_iterations": np.array(c.iterations),
         }
         for name, value in vars(rep).items():
-            data[f"neutronics.{name}"] = np.asarray(value)
+            if name != "burnup":
+                data[f"neutronics.{name}"] = np.asarray(value)
+        if rep.burnup is not None:
+            data.update(ResultWriter.burnup_arrays(rep.burnup))
         return data
+
+    @staticmethod
+    def burnup_arrays(b: BurnupResult) -> dict[str, np.ndarray]:
+        """Mission burnup as flat ``neutronics.burnup.*`` arrays."""
+        out = {
+            "neutronics.burnup.times_s": b.times_s,
+            "neutronics.burnup.delta_rho_pcm": b.delta_rho_pcm,
+            "neutronics.burnup.allowance_pcm": np.array(b.allowance_pcm),
+            "neutronics.burnup.u235_consumed_kg": np.array(b.u235_consumed_kg),
+            "neutronics.burnup.power_W": np.array(b.power_W),
+            "neutronics.burnup.duration_s": np.array(b.duration_s),
+        }
+        for name, v in b.breakdown_pcm.items():
+            out[f"neutronics.burnup.breakdown_pcm.{name}"] = np.array(v)
+        for name, v in b.inventory_kg.items():
+            out[f"neutronics.burnup.inventory_kg.{name}"] = np.array(v)
+        return out
 
     def npz_bytes(self, result: CoreResult) -> bytes:
         buf = io.BytesIO()
@@ -305,6 +329,23 @@ class SummaryText:
             f"total {rep.peaking_total:.3f}",
             f"fuel mass {rep.fuel_mass_kg:.1f} kg, U-235 {rep.fissile_mass_kg:.1f} kg",
             f"leakage {rep.leakage_fraction:.1%} of production; per group [n/s]: {leak}",
+            *self._burnup_lines(),
+        ]
+
+    def _burnup_lines(self) -> list[str]:
+        rep = self.r.neutronics
+        if rep is None or rep.burnup is None:
+            return []
+        b = rep.burnup
+        parts = ", ".join(f"{k} {v:.1f}" for k, v in b.breakdown_pcm.items())
+        inv = ", ".join(
+            f"{k} {1e3 * v:.3g} g" for k, v in b.inventory_kg.items() if k not in ("U235", "U238")
+        )
+        return [
+            "",
+            f"Mission burnup ({b.duration_s / 3600.0:.1f} h at {b.power_W / 1e6:.2f} MW)",
+            f"reactivity allowance {b.allowance_pcm:.1f} pcm; at the end [pcm]: {parts}",
+            f"U-235 consumed {1e3 * b.u235_consumed_kg:.1f} g; at the end: {inv}",
         ]
 
     def _margin_table(self) -> str:

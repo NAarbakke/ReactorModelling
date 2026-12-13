@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import { LineChart } from "../charts/LineChart";
+import { ModelLimits } from "../components/ModelLimits";
+import { MissionBurnup } from "./MissionBurnup";
 import { Panel } from "../components/Panel";
 import { usePalette } from "../lib/colors";
 import { fmt, fmtPcm } from "../lib/format";
@@ -79,9 +81,11 @@ export function Drums() {
         )}
       </Panel>
       <p className="muted">
-        Diffusion model with the drum blend weight calibrated to OpenMC (docs/phase3_notes.md); total drum worth is
-        about 25 % low against OpenMC.
+        Diffusion model. The shape of the curve follows OpenMC through the drum weight curve (docs/phases/phase3_notes.md);
+        its end points, and so the total worth, are the diffusion model's own.
       </p>
+      {result.neutronics?.burnup && <MissionBurnup burnup={result.neutronics.burnup} />}
+      <ModelLimits warnings={result?.warnings} />
     </div>
   );
 }

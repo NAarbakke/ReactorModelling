@@ -188,6 +188,19 @@ class GroupXS:
             np.broadcast_to(chi, total["sigma_t"].shape).copy(),
         )
 
+    def perturbed(self, d_absorption: FloatArray, d_nu_fission: FloatArray) -> GroupXS:
+        """This medium with extra absorption and ν-fission [1/m] (same shape as Σ_t), e.g. from
+        a change of composition. Absorption adds to Σ_t and Σ_tr (so to the removal and to
+        1/(3D)); scattering, χ and κΣ_f are unchanged."""
+        return GroupXS(
+            self.sigma_t + d_absorption,
+            self.sigma_tr + d_absorption,
+            self.sigma_s,
+            self.nu_sigma_f + d_nu_fission,
+            self.kappa_sigma_f,
+            self.chi,
+        )
+
     def broadcast_to(self, shape: tuple[int, ...]) -> GroupXS:
         """This medium repeated over an array of cells of the given shape."""
         G = self.n_groups

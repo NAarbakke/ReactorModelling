@@ -19,7 +19,7 @@ Status: 3a-3c complete, awaiting review (2026-12-10).
   600/900/1200/1500 K and U-235 atom fractions 0.05/0.10/0.1975/0.25/0.30/0.50/0.70/0.93, with
   region-wise constants (3c). 32 OpenMC runs, 2 h 4 min on 8 threads.
 * **Cross-check** (`reactorcore.montecarlo.crosscheck`, `tools/crosscheck_openmc.py`): diffusion
-  against full continuous-energy OpenMC on the reference design. Results: `docs/phase3_crosscheck.md`.
+  against full continuous-energy OpenMC on the reference design. Results: `docs/phases/phase3_crosscheck.md`.
 * **Material cards from published data** (`tools/build_material_cards.py`,
   `reactorcore.materials.correlations`): UN, UO2 (new; selectable as the fuel), SiC, BeO, B4C.
 * **Schematic** of the design (`reactorcore.viz.schematic`, `docs/figures/reference_schematic.png`).
@@ -74,7 +74,7 @@ about −0.46 pcm/K. This is consistent with the coupled diffusion's −0.40 pcm
 
 ## Diffusion against OpenMC (reference design D)
 
-Full table: `docs/phase3_crosscheck.md`; figure: `docs/figures/crosscheck_power.png`. Every
+Full table: `docs/phases/phase3_crosscheck.md`; figure: `docs/figures/crosscheck_power.png`. Every
 material at 900 K, OpenMC 50 000 particles × 250 active batches (±21-24 pcm). The 3b numbers (old
 design, one constant set per material) are in brackets.
 
@@ -134,11 +134,15 @@ drums or the reflector a lot.
 
 ## Open questions
 
-1. **Total drum worth** is 25 % low in diffusion even with the curve. Options: a worth scale
-   factor from OpenMC, which is a further calibration, or a 3D model with explicit drums (Phase 6).
+1. **Total drum worth** is 25 % low in diffusion even with the curve. Decided (Phase 6): not
+   calibrated. The gap is reported with every coupled result instead (`model_uncertainty`
+   warnings from `data/reference/openmc_crosscheck.toml`, shown on the site's Overview and Drum
+   worth tabs). A finer mesh does not close it (160 radial cells: 8 458 pcm against 8 590 at 40), so
+   it comes from the region-averaged 8-group constants, the same cause as the edge spike.
 2. **Edge spike.** Options: (a) more fuel regions near the edge (0.5 cm rings), (b) more groups in
    the thermal and epithermal range, (c) a hot-channel factor on the edge row from the OpenMC
-   peaking, (d) accept and report it as model uncertainty (the current position).
+   peaking, (d) accept and report it as model uncertainty. Decided: (d), reported with every
+   coupled result as a `model_uncertainty` warning.
 3. **Reference design D** has about 5 % excess reactivity in OpenMC (drums out, 900 K). Diffusion
    gives 0.9 % (k = 1.009), so checks against the 1 % excess limit are pessimistic in diffusion
    by about the cross-check gap.

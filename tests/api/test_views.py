@@ -111,3 +111,32 @@ def test_geometry_needs_no_solve_and_places_the_drums(reference_scenario: Scenar
     assert "border" in names and "axial_reflector_inlet" in names
     for z in geo["zones"]:
         assert z["material"] in {"un", "sic", "beo", "b4c", None}
+
+
+def test_result_view_flattens_the_burnup() -> None:
+    import dataclasses
+
+    import numpy as np
+
+    from reactorcore.api.views import ResultView
+    from reactorcore.depletion.mission import BurnupResult
+    from reactorcore.io import ScenarioFile
+    from reactorcore.modes import CoreModel
+
+    scn = ScenarioFile.load(ScenarioFile.reference_path())
+    res = CoreModel(scn).evaluate()
+    fake = BurnupResult(
+        np.array([0.0, 1.0]),
+        np.array([0.0, -5.0]),
+        5.0,
+        {"xenon": -3.0},
+        0.01,
+        {"Xe135": 1e-4},
+        1e7,
+        1.0,
+    )
+    res = dataclasses.replace(res, neutronics=dataclasses.replace(res.neutronics, burnup=fake))
+    b = ResultView(res, scn).to_dict()["neutronics"]["burnup"]
+    assert b["delta_rho_pcm"] == [0.0, -5.0]
+    assert b["breakdown_pcm"] == {"xenon": -3.0}
+    assert b["allowance_pcm"] == 5.0

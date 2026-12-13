@@ -111,3 +111,14 @@ def test_writer_handles_a_result_without_a_solution(
     )
     ResultWriter().write(CoreModel(scn).evaluate(), tmp_path, scn)
     assert "no coolant flow" in (tmp_path / "summary.txt").read_text()
+
+
+def test_outputs_carry_the_mission_burnup(cli_outdir: Path, api_result: CoreResult) -> None:
+    burnup = api_result.neutronics.burnup
+    assert burnup is not None
+    with np.load(cli_outdir / "result.npz") as z:
+        assert np.allclose(z["neutronics.burnup.delta_rho_pcm"], burnup.delta_rho_pcm)
+        assert float(z["neutronics.burnup.allowance_pcm"]) == pytest.approx(burnup.allowance_pcm)
+        assert "neutronics.burnup" not in z.files
+    summary = (cli_outdir / "summary.txt").read_text()
+    assert "Mission burnup" in summary and "xenon" in summary

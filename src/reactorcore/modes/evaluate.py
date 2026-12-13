@@ -7,10 +7,14 @@ thermal ones. ``settings.power_shape = "prescribed"`` keeps the Phase 2 shape (n
 
 from __future__ import annotations
 
+import dataclasses
 import math
 
 from reactorcore.coupling.picard import CoupledSolution, CoupledSolver
 from reactorcore.coupling.reactivity import BurnupAllowance, NeutronicsReport, ReactivityAnalysis
+from reactorcore.depletion.chain import ShortChain
+from reactorcore.depletion.micro import MicroXS
+from reactorcore.depletion.mission import MissionBurnup
 from reactorcore.errors import InputError, ModelWarning, Severity, WarningCode, log_warnings
 from reactorcore.gas import ThermallyPerfectMixture
 from reactorcore.materials.material_set import MaterialSet
@@ -20,6 +24,7 @@ from reactorcore.model.requirements import HotChannelFactors, Limits, Mission
 from reactorcore.model.scenario import Scenario
 from reactorcore.model.settings import SolverSettings
 from reactorcore.modes.margins import ReactivityMargins, ThermalHydraulicMargins
+from reactorcore.neutronics.uncertainty import CrossCheckRecord
 from reactorcore.neutronics.xslib import XSLibrary
 from reactorcore.results import CoreResult, Provenance, code_version, find_binding
 from reactorcore.th.core_th import CoreThermalHydraulics
@@ -29,6 +34,8 @@ __all__ = ["CoreModel", "evaluate"]
 
 #: Cross-section library id recorded in provenance with the prescribed power shape.
 NO_XS_LIBRARY = "none (prescribed power shape)"
+#: The short depletion chain is built for missions up to this long [h] (Phase 6 notes).
+MAX_MISSION_H = 48.0
 
 
 class CoreModel:
@@ -41,6 +48,10 @@ class CoreModel:
         Default: the bundled cards named by the design.
     library : XSLibrary, optional
         Default: the bundled library ``settings.xs_library``, loaded when first needed.
+    micro : MicroXS, optional
+        Microscopic constants for the mission burnup. Default: the bundled ones of the library
+        (``data/xs/<library>_micro.npz``), if they exist and match its groups; otherwise the
+        placeholder burnup allowance is used.
     """
 
     def __init__(
@@ -48,10 +59,12 @@ class CoreModel:
         scenario: Scenario,
         materials: MaterialSet | None = None,
         library: XSLibrary | None = None,
+        micro: MicroXS | None = None,
     ) -> None:
         self.scenario = scenario
         self.materials = materials or MaterialSet.for_design(scenario.design)
         self._library = library
+        self._micro = micro
 
     @property
     def coupled(self) -> bool:
@@ -62,6 +75,28 @@ class CoreModel:
         if self._library is None:
             self._library = XSLibrary.bundled(self.scenario.settings.xs_library)
         return self._library
+
+    def micro(self) -> MicroXS | None:
+        """Microscopic constants matching the library, or None."""
+        if self._micro is None:
+            try:
+                self._micro = MicroXS.bundled(self.library.id)
+            except FileNotFoundError:
+                return None
+        return self._micro if self._micro.n_groups == self.library.n_groups else None
+
+    def _burnup(
+        self, solver: CoupledSolver, coupled: CoupledSolution, report: NeutronicsReport, P: float
+    ) -> NeutronicsReport:
+        """The report with the mission's depletion estimate, when it can be computed."""
+        mission, micro = self.scenario.mission, self.micro()
+        if mission is None or micro is None or P <= 0.0 or mission.energy_MWd <= 0.0:
+            return report
+        duration_s = mission.energy_MWd / (P / 1e6) * 86400.0
+        result = MissionBurnup.for_solver(solver, micro, ShortChain.bundled()).run(
+            coupled, P, duration_s
+        )
+        return dataclasses.replace(report, burnup=result)
 
     def power(self) -> float:
         """Total thermal power [W] for the demand: given, or ṁ (h(T0_out) − h(T0_in))."""
@@ -110,6 +145,8 @@ class CoreModel:
             if coupled.outcome == "choked"
             else ReactivityAnalysis(solver).analyse(coupled, scn.inlet)
         )
+        if report is not None:
+            report = self._burnup(solver, coupled, report, P)
         return self._result(
             P,
             coupled.th,
@@ -135,15 +172,39 @@ class CoreModel:
             return ["coupled iteration did not converge"]
         return []
 
-    def _burnup_warning(self) -> list[ModelWarning]:
+    def _burnup_warning(self, report: NeutronicsReport) -> list[ModelWarning]:
         if self.scenario.mission is None:
             return []
+        if report.burnup is not None:
+            hours = report.burnup.duration_s / 3600.0
+            out = [
+                ModelWarning(
+                    WarningCode.APPROXIMATION,
+                    f"burnup over {hours:.1f} h at full power: short chain (U-235, U-238 to "
+                    "Pu-239, I/Xe-135, Nd/Pm/Sm-149) at constant flux; other fission products "
+                    "left out (docs/phases/phase6_notes.md)",
+                    "mission",
+                    severity=Severity.INFO,
+                )
+            ]
+            if hours > MAX_MISSION_H:
+                out.append(
+                    ModelWarning(
+                        WarningCode.APPROXIMATION,
+                        f"mission of {hours:.0f} h is longer than the {MAX_MISSION_H:.0f} h the "
+                        "short chain is built for: long-lived fission products are missing, so "
+                        "the burnup allowance is low",
+                        "mission",
+                        severity=Severity.WARNING,
+                    )
+                )
+            return out
         return [
             ModelWarning(
                 WarningCode.PLACEHOLDER_DATA,
                 "burnup reactivity allowance is a placeholder: "
                 f"{BurnupAllowance.SENSITIVITY} x {BurnupAllowance.G_PER_MWD * 1e3:.1f} g/MWd "
-                "x E / M_fissile (Phase 6 replaces it)",
+                "x E / M_fissile (no microscopic constants match the library)",
                 severity=Severity.WARNING,
             )
         ]
@@ -162,9 +223,11 @@ class CoreModel:
         scn = self.scenario
         margins = ThermalHydraulicMargins(scn.limits, self.materials).build(th)
         warnings = list(coupled.warnings if coupled is not None else th.warnings)
+        if coupled is not None:
+            warnings += CrossCheckRecord.reference().warnings()
         if report is not None:
             margins += ReactivityMargins(scn.limits, scn.mission).build(report)
-            warnings += self._burnup_warning()
+            warnings += self._burnup_warning(report)
         margins, binding = find_binding(margins)
 
         reasons = list(reasons)
