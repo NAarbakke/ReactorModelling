@@ -9,7 +9,8 @@ Status (December 2026):
 * Phases 0-5 are done.
 * Of the Phase 6 list in the spec, two items are done:
   * the diffusion-OpenMC gaps are reported with every coupled result, not calibrated;
-  * the mission burnup estimate for missions of up to 48 h.
+  * the mission burnup estimate for missions of up to 48 h. Its OpenMC depletion check is not
+    done (section 5).
 * Left from that list: the full-fidelity 3D solver, point-kinetics transients and an engine/flight
   adapter.
 
@@ -115,7 +116,17 @@ Already decided:
 * **When.** Only worth building once an engine model exists to define the interface. Point
   kinetics (section 3) would let it handle fast transients.
 
-## 5. Longer missions (burnup beyond 48 h)
+## 5. Burnup: OpenMC depletion check
+
+The 48 h burnup estimate has not been checked against OpenMC depletion beyond a 1 h smoke run.
+
+* **Tool.** `tools/deplete_check.py` is ready.
+* **Suggested run.** `--hours 48 --particles 15000 --batches 80 --inactive 30`: one step, 3
+  transport solves, about 3 h on 8 threads.
+* **Compare.** End inventories first. k(t) only bounds the 17 pcm loss.
+* **Details.** Phase 6 notes, "OpenMC depletion check".
+
+## 6. Longer missions (burnup beyond 48 h)
 
 The short chain is built for missions of up to 48 h, and longer missions are flagged.
 
@@ -129,7 +140,7 @@ The short chain is built for missions of up to 48 h, and longer missions are fla
   * Microscopic constants at more than one spectrum.
 * **Out of scope.** The spec rules out detailed depletion.
 
-## 6. Smaller items
+## 7. Smaller items
 
 * **Coupled `evaluate` runtime.** About 3.7 s against the spec's 0.5 s target; the prescribed-shape
   path meets it.

@@ -100,5 +100,25 @@ Over 48 h, burnup is small next to the reactivity limits. Xe-135 alone is still 
 * **One spectrum for the microscopic constants:** reference design, 900 K, drums at 90°. Each
   fuel region has its own constants, and the mission uses the hot critical state's flux.
 * **Fission products outside the chain are not counted.** Over 48 h in a fast spectrum, their
-  absorption is small. The OpenMC check below includes all 3 820 nuclides of the chain.
+  absorption is small. Not yet checked against OpenMC depletion (below).
 * **Missions longer than 48 h** are computed but flagged: long-lived fission products are missing.
+
+### OpenMC depletion check: not done
+
+* **Tool.** `tools/deplete_check.py` runs OpenMC depletion on the same design:
+  * `CoupledOperator` and the CECM integrator, with the full ENDF/B-VIII.0 fast chain (3 820
+    nuclides);
+  * fuel region volumes taken from the diffusion layout.
+  * It compares the end inventories with `reactorcore` and gives k(t) with its error bars.
+* **Smoke run only.** 1 h with tiny statistics, so indicative only:
+  * Inventories agree within 2-4 %.
+  * Exception: Xe-135, which is 26 % high at 1 h. Folding Xe-135m into an instantaneous decay
+    makes Xe-135 appear sooner; the effect fades as Xe-135 builds up.
+* **Full run stopped by choice.** 48 h in three steps, 15 000 × 120 batches. Each batch takes
+  about 43 s on 8 threads, because every nuclide of the chain is tallied in every fuel region.
+  That is about 10 h in total. Left as a future option (`docs/future_development.md`).
+* **Recommended setup.** One 48 h step: 3 transport solves, about 3-4 h. It matches the
+  constant-flux model directly.
+* **Main comparison.** End inventories (U-235, Xe-135, Np-239, Pu-239). The 17 pcm reactivity
+  change is below the Monte Carlo resolution (about ±25 pcm), so k(t) can only bound it.
+
