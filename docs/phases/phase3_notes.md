@@ -19,7 +19,7 @@ Status: 3a-3c complete, awaiting review (2026-12-10).
   600/900/1200/1500 K and U-235 atom fractions 0.05/0.10/0.1975/0.25/0.30/0.50/0.70/0.93, with
   region-wise constants (3c). 32 OpenMC runs, 2 h 4 min on 8 threads.
 * **Cross-check** (`reactorcore.montecarlo.crosscheck`, `tools/crosscheck_openmc.py`): diffusion
-  against full continuous-energy OpenMC on the reference design. Results: `docs/phase3_crosscheck.md`.
+  against full continuous-energy OpenMC on the reference design. Results: `docs/phases/phase3_crosscheck.md`.
 * **Material cards from published data** (`tools/build_material_cards.py`,
   `reactorcore.materials.correlations`): UN, UO2 (new; selectable as the fuel), SiC, BeO, B4C.
 * **Schematic** of the design (`reactorcore.viz.schematic`, `docs/figures/reference_schematic.png`).
@@ -74,7 +74,7 @@ about −0.46 pcm/K. This is consistent with the coupled diffusion's −0.40 pcm
 
 ## Diffusion against OpenMC (reference design D)
 
-Full table: `docs/phase3_crosscheck.md`; figure: `docs/figures/crosscheck_power.png`. Every
+Full table: `docs/phases/phase3_crosscheck.md`; figure: `docs/figures/crosscheck_power.png`. Every
 material at 900 K, OpenMC 50 000 particles × 250 active batches (±21-24 pcm). The 3b numbers (old
 design, one constant set per material) are in brackets.
 

@@ -5,9 +5,9 @@ Runs in the ``openmc`` conda environment::
     PYTHONPATH=src ~/miniconda3/bin/conda run -n openmc python tools/crosscheck_openmc.py
 
 For drum angles 0° (in), 90° and 180° (out) it reports k from both codes, the reactivity
-difference, the fission power-shape differences over the fuel and the drum worth, writes
-``docs/phase3_crosscheck.md`` and ``docs/figures/crosscheck_power.png``. Differences are reported
-as they are; nothing is calibrated.
+difference, the fission power-shape differences over the fuel and the drum worth. It writes
+``docs/phases/phase3_crosscheck.md`` and ``docs/figures/crosscheck_power.png``. Differences are
+reported as they are; nothing is calibrated.
 """
 
 from __future__ import annotations
@@ -35,7 +35,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--inactive", type=int, default=50)
     p.add_argument("--threads", type=int, default=None)
     p.add_argument("--workdir", type=Path, default=ROOT / "build/openmc/crosscheck")
-    p.add_argument("--report", type=Path, default=ROOT / "docs/phase3_crosscheck.md")
+    p.add_argument("--report", type=Path, default=ROOT / "docs/phases/phase3_crosscheck.md")
     p.add_argument("--figure", type=Path, default=ROOT / "docs/figures/crosscheck_power.png")
     return p.parse_args(argv)
 

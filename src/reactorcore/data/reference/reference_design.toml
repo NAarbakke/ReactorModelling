@@ -72,7 +72,7 @@ theta_deg = 90.0
 
 # Blend weight of the smeared drums in the diffusion model, calibrated to full OpenMC (explicit drums)
 # at 900 K by tools/drum_worth_curve.py. It makes the diffusion worth curve follow OpenMC's shape;
-# the total worth stays the diffusion value (25 % low, see docs/phase3_notes.md).
+# the total worth stays the diffusion value (25 % low, see docs/phases/phase3_notes.md).
 [design.drums.weight_curve]
 theta_deg = [0.0, 30.0, 60.0, 90.0, 120.0, 150.0, 180.0]
 weight = [0.0, 0.1914, 0.5618, 0.8270, 0.9584, 0.9951, 1.0]

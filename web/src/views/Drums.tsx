@@ -81,7 +81,7 @@ export function Drums() {
         )}
       </Panel>
       <p className="muted">
-        Diffusion model. The shape of the curve follows OpenMC through the drum weight curve (docs/phase3_notes.md);
+        Diffusion model. The shape of the curve follows OpenMC through the drum weight curve (docs/phases/phase3_notes.md);
         its end points, and so the total worth, are the diffusion model's own.
       </p>
       {result.neutronics?.burnup && <MissionBurnup burnup={result.neutronics.burnup} />}

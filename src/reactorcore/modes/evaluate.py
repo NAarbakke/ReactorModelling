@@ -182,7 +182,7 @@ class CoreModel:
                     WarningCode.APPROXIMATION,
                     f"burnup over {hours:.1f} h at full power: short chain (U-235, U-238 to "
                     "Pu-239, I/Xe-135, Nd/Pm/Sm-149) at constant flux; other fission products "
-                    "left out (docs/phase6_notes.md)",
+                    "left out (docs/phases/phase6_notes.md)",
                     "mission",
                     severity=Severity.INFO,
                 )

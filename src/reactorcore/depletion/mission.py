@@ -15,7 +15,7 @@ Method:
 5. **Breakdown.** At the end of the mission, split Δρ by groups of nuclides by re-solving with
    one group at a time.
 
-Approximations (see docs/phase6_notes.md):
+Approximations (see docs/phases/phase6_notes.md):
 
 * The flux is held constant over the mission. Over 48 h the fissile inventory changes by well
   under 0.1 %.

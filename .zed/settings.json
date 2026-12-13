@@ -1,0 +1,25 @@
+// Project settings for Zed.
+{
+  // Hide dot-folders from the project panel (and from project search). Replaces Zed's default
+  // list, so the defaults are repeated first.
+  "file_scan_exclusions": [
+    "**/.git",
+    "**/.svn",
+    "**/.hg",
+    "**/.jj",
+    "**/CVS",
+    "**/.DS_Store",
+    "**/Thumbs.db",
+    "**/.classpath",
+    "**/.settings",
+    "**/.venv",
+    "**/.worktrees",
+    "**/.mypy_cache",
+    "**/.pytest_cache",
+    "**/.ruff_cache",
+    "**/.playwright",
+    "**/.claude",
+    "**/.zed",
+    "**/__pycache__"
+  ]
+}

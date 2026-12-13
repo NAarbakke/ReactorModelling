@@ -1,7 +1,7 @@
 # Diffusion against full OpenMC for the reference design. Reported with every coupled result as a
 # model limitation; nothing in the model is tuned to it (the drum weight curve fixes only the shape
 # of the worth curve, not its end points).
-source = "docs/phase3_notes.md (Phase 3c cross-check and drum weight curve): reference design, library endfb80_8g, every material at 900 K, OpenMC 50 000 particles x 250 active batches (±24 pcm)"
+source = "docs/phases/phase3_notes.md (Phase 3c cross-check and drum weight curve): reference design, library endfb80_8g, every material at 900 K, OpenMC 50 000 particles x 250 active batches (±24 pcm)"
 design = "reference"
 theta_deg = [0.0, 90.0, 180.0]
 k_openmc = [0.93924, 0.99294, 1.05252]

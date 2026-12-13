@@ -36,7 +36,7 @@ Status: complete, awaiting review (2026-12-10).
   * fuel and U-235 mass;
   * leakage per group at the outer boundary, with the leakage fraction;
   * a burnup allowance Δρ = α_BU·E/M_fissile. This is a **placeholder** (α_BU = 0.5 × 1.2 g/MWd;
-    Phase 6 replaces it with a depletion estimate, docs/phase6_notes.md),
+    Phase 6 replaces it with a depletion estimate, docs/phases/phase6_notes.md),
     warned whenever a mission is given.
 * **`evaluate`** runs coupled by default. `settings.power_shape = "prescribed"` keeps the Phase 2
   shape, and `settings.xs_library` names the library. Margins now include `excess_reactivity`
