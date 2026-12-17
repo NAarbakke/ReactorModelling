@@ -54,14 +54,8 @@ class CoreChannelLayout:
 
     @classmethod
     def from_design(cls, design: CoreDesign, settings: SolverSettings) -> CoreChannelLayout:
-        geometry = CoreGeometry(
-            shape=design.shape,
-            lattice=design.channels,
-            L_active=design.L_active,
-            coating_thickness=design.fuel.coating_thickness,
-            border_width=design.channels.border_width,
-        )
-        rings = RingPartition.equal_area(geometry.R_channelled, settings.n_rings)
+        geometry = CoreGeometry.from_design(design)
+        rings = RingPartition.equal_area(geometry.R_channelled, settings.n_rings, geometry.R_shaft)
         L = design.L_active
         L_in = design.axial_reflector.L_unfuelled_inlet
         L_out = design.axial_reflector.L_unfuelled_outlet

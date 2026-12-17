@@ -11,6 +11,7 @@ Two temperature fields cover every material (each material's cross sections are 
   cells                             temperature
   ================================  ========================================================
   fuel zone (coating, void)         channel wall temperature of the rings
+  central shaft                     wall temperature of the inner ring at that height
   border (R_ch < r < R_core)        wall temperature of the outer ring at that height
   inlet axial reflector             inlet total temperature
   outlet axial reflector            mass-averaged exit total temperature of the rings
@@ -99,6 +100,9 @@ class TemperatureFeedback:
         self.border = np.broadcast_to(
             (zc > 0.0) & (zc < layout.L_active) & (rc > layout.R_channelled) & inside_core, shape
         )
+        self.shaft = np.broadcast_to(
+            (zc > 0.0) & (zc < layout.L_active) & (rc < layout.regions.R_inner), shape
+        )
         self.radial = np.broadcast_to(~inside_core, shape)
 
     def from_th(self, th: ThermalHydraulicSolution) -> TemperatureField:
@@ -116,6 +120,8 @@ class TemperatureFeedback:
         structure[self.radial] = th.bypass.T_surface_max
         border = np.broadcast_to(wall_rows[:, -1:], structure.shape)
         structure[self.border] = border[self.border]
+        inner = np.broadcast_to(wall_rows[:, :1], structure.shape)
+        structure[self.shaft] = inner[self.shaft]
         fuel_cells = self.map.fuel
         structure[fuel_cells] = (wall_rows @ self.map.weights)[fuel_cells]
 

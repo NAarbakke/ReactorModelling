@@ -1,6 +1,6 @@
 // Thin typed client for the reactorcore API. Every call rejects with an ApiError on HTTP errors.
 import type {
-  Geometry, JobStatus, Result, Scenario, Schema, SweepResult, Validation, WorthCurve,
+  Flood, Geometry, JobStatus, Result, Scenario, Schema, SweepResult, Validation, WorthCurve,
 } from "./types";
 
 export class ApiError extends Error {
@@ -50,6 +50,7 @@ export const api = {
     post<Result>("/api/evaluate", { scenario }, signal),
   worthCurve: (scenario: Scenario, n_points = 19, signal?: AbortSignal) =>
     post<WorthCurve>("/api/worth-curve", { scenario, n_points }, signal),
+  flood: (scenario: Scenario, signal?: AbortSignal) => post<Flood>("/api/flood", { scenario }, signal),
   startSweep: (
     scenario: Scenario,
     x: { path: string; values: number[] },

@@ -98,7 +98,8 @@ class CoreThermalHydraulics:
     def prescribed_shape(self) -> PrescribedPowerShape:
         """The Phase 2 bare-core shape over the channelled region."""
         d = self.DEFAULT_EXTRAPOLATION
-        return PrescribedPowerShape(self.layout.geometry.R_channelled, self.design.L_active, d, d)
+        geo = self.layout.geometry
+        return PrescribedPowerShape(geo.R_channelled, self.design.L_active, d, d, geo.R_shaft)
 
     def _friction(self) -> FrictionModel:
         roughness = self.design.channels.roughness

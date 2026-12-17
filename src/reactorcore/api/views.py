@@ -15,12 +15,13 @@ from reactorcore.coupling.reactivity import WorthCurve
 from reactorcore.geometry.core_geometry import CoreGeometry
 from reactorcore.io.results_io import PROFILE_COLUMNS, ResultWriter
 from reactorcore.model.scenario import Scenario
+from reactorcore.modes.flood import FloodReport
 from reactorcore.modes.sweep import SweepResult
 from reactorcore.neutronics.layout import CoreNeutronicsLayout, drum_weight
 from reactorcore.results import CoreResult
 from reactorcore.th.layout import CoreChannelLayout
 
-__all__ = ["GeometryView", "ResultView", "SweepView", "WorthCurveView"]
+__all__ = ["FloodView", "GeometryView", "ResultView", "SweepView", "WorthCurveView"]
 
 #: Units of the profile series, SI.
 PROFILE_UNITS: dict[str, str] = {
@@ -49,9 +50,7 @@ class GeometryView:
     def to_dict(self) -> dict[str, Any]:
         scn = self.scenario
         d = scn.design
-        geo = CoreGeometry(
-            d.shape, d.channels, d.L_active, d.fuel.coating_thickness, d.channels.border_width
-        )
+        geo = CoreGeometry.from_design(d)
         layout = CoreNeutronicsLayout.from_design(d, scn.settings)
         rings = CoreChannelLayout.from_design(d, scn.settings).rings
         theta = d.drums.theta_deg if d.drums is not None else 0.0
@@ -113,8 +112,55 @@ class GeometryView:
             },
             "drums": drums,
             "rods": rods,
+            "shaft": None
+            if d.shaft is None
+            else {"radius": d.shaft.radius, "material": d.shaft.material},
             "th_ring_edges": rings.r_edges,
             "zones": zones,
+        }
+
+
+class FloodView:
+    """The flooding analysis as the front end plots it."""
+
+    def __init__(self, report: FloodReport) -> None:
+        self.report = report
+
+    def to_dict(self) -> dict[str, Any]:
+        r = self.report
+        return {
+            "water_fraction": r.flooding.water_fraction,
+            "submerged": r.flooding.submerged,
+            "required_margin_pcm": r.required_margin_pcm,
+            "can_be_held": r.can_be_held,
+            "states": [
+                {
+                    "name": s.name,
+                    "k_dry": s.k_dry,
+                    "k_flooded": s.k_flooded,
+                    "k_worst": s.k_worst,
+                    "worst_fraction": s.worst_fraction,
+                    "water_worth_pcm": s.water_worth_pcm,
+                    "shutdown_margin_pcm": s.shutdown_margin_pcm,
+                    "verdict": s.verdict,
+                }
+                for s in r.states
+            ],
+            "drums": {
+                "theta_deg": r.theta_deg,
+                "k_dry": r.k_drums_dry,
+                "k_flooded": r.k_drums_flooded,
+                "k_flooded_rods_in": r.k_drums_flooded_rods_in,
+                "theta_critical_dry_deg": r.theta_critical_dry_deg,
+                "theta_critical_flooded_deg": r.theta_critical_flooded_deg,
+            },
+            "rods": {
+                "depth": r.rod_depth,
+                "k_drums_in": r.k_rods_drums_in,
+                "k_drums_out": r.k_rods_drums_out,
+            },
+            "water": {"fraction": r.water_fraction, "k": r.k_water},
+            "warnings": [w.message for w in r.warnings],
         }
 
 

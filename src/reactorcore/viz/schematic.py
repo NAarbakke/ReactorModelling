@@ -38,6 +38,7 @@ COLOURS = {
     "drum": "#7fb0d8",
     "absorber": "#262626",
     "rod": "#262626",
+    "shaft": "#9aa0a6",
     "plenum": "#eef5fb",
 }
 
@@ -55,16 +56,12 @@ class CoreSchematic:
     def __init__(self, design: CoreDesign, settings: SolverSettings | None = None) -> None:
         self.design = design
         self.settings = settings or SolverSettings()
-        self.geometry = CoreGeometry(
-            design.shape,
-            design.channels,
-            design.L_active,
-            design.fuel.coating_thickness,
-            design.channels.border_width,
-        )
+        self.geometry = CoreGeometry.from_design(design)
         self.channels = HexChannelLayout(design.channels.pitch, design.channels.lattice).points_in(
             design.shape, design.channels.border_width, design.channels.d_channel
         )
+        clear = design.R_shaft + design.channels.d_channel / 2 if design.shaft is not None else 0.0
+        self.channels = self.channels[np.hypot(self.channels[:, 0], self.channels[:, 1]) >= clear]
 
     # --- geometry helpers -----------------------------------------------------------------
     @property
@@ -172,12 +169,14 @@ class CoreSchematic:
         self._core_outline(ax, COLOURS["fuel"], edgecolor="k", lw=0.8)
         self._channel_collection(ax, self.channels, d.channels.d_channel, COLOURS["channel"])
 
-        rings = RingPartition.equal_area(self.geometry.R_channelled, self.settings.n_rings)
+        rings = RingPartition.equal_area(
+            self.geometry.R_channelled, self.settings.n_rings, self.geometry.R_shaft
+        )
         for r in rings.r_edges[1:]:
             ax.add_patch(Circle((0, 0), r, fill=False, ls="--", lw=0.8, ec="#1f4e79"))
         ax.text(
             0,
-            rings.r_edges[1] * 0.5,
+            0.5 * (rings.r_edges[0] + rings.r_edges[1]),
             "TH ring 1",
             ha="center",
             va="center",
@@ -208,6 +207,9 @@ class CoreSchematic:
                 phi = 2 * math.pi * i / d.rods.count
                 c = (d.rods.ring_radius * math.cos(phi), d.rods.ring_radius * math.sin(phi))
                 ax.add_patch(Circle(c, d.rods.radius, facecolor=COLOURS["rod"]))
+
+        if d.shaft is not None:
+            ax.add_patch(Circle((0, 0), d.R_shaft, facecolor=COLOURS["shaft"], ec="k", lw=0.8))
 
         self._frame(ax, "Cross-section (mid-plane), air flows out of the page")
 
@@ -256,6 +258,17 @@ class CoreSchematic:
                 )
             )
 
+        if d.shaft is not None:
+            ax.add_patch(
+                Rectangle(
+                    (-d.R_shaft, z_bot),
+                    2 * d.R_shaft,
+                    H,
+                    facecolor=COLOURS["shaft"],
+                    edgecolor="k",
+                    lw=0.8,
+                )
+            )
         if d.drums is not None:
             Rc, r_d = d.drum_center_radius, d.drums.radius
             for sign in (-1, 1):

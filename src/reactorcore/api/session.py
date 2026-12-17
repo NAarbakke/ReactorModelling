@@ -22,7 +22,7 @@ import numpy as np
 from reactorcore.api.jobs import JobManager, Progress
 from reactorcore.api.jsonable import to_json
 from reactorcore.api.schema import InputSchema
-from reactorcore.api.views import SweepView, WorthCurveView
+from reactorcore.api.views import FloodView, SweepView, WorthCurveView
 from reactorcore.coupling.picard import CoupledSolver
 from reactorcore.coupling.reactivity import ReactivityAnalysis
 from reactorcore.errors import InputError
@@ -31,6 +31,7 @@ from reactorcore.materials.loader import MaterialLibrary
 from reactorcore.materials.material_set import MaterialSet
 from reactorcore.model.scenario import Scenario
 from reactorcore.modes.evaluate import CoreModel
+from reactorcore.modes.flood import FloodAnalysis
 from reactorcore.modes.sweep import Sweep, SweepAxis
 from reactorcore.neutronics.xslib import XSLibrary
 from reactorcore.results import CoreResult
@@ -154,6 +155,15 @@ class Session:
             thetas = np.linspace(0.0, 180.0, n_points).tolist()
             curve = ReactivityAnalysis(solver).worth_curve(result.coupled, scenario.inlet, thetas)
             self._worth[key] = to_json(WorthCurveView(curve, result).to_dict())
+        out: dict[str, Any] = self._worth[key]
+        return out
+
+    def flood(self, scenario: Scenario) -> dict[str, Any]:
+        """The flooding analysis (cached; no operating point is solved)."""
+        key = f"{Sweep.key(scenario)}|flood"
+        if key not in self._worth:
+            report = FloodAnalysis(scenario, self.library(scenario)).run()
+            self._worth[key] = to_json(FloodView(report).to_dict())
         out: dict[str, Any] = self._worth[key]
         return out
 

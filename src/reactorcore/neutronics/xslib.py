@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import tomllib
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from importlib import resources
 from pathlib import Path
 from typing import Any
@@ -236,9 +236,21 @@ class XSLibrary:
 
     @classmethod
     def bundled(cls, library_id: str) -> XSLibrary:
-        """Load a library shipped in ``reactorcore/data/xs``."""
-        base = resources.files("reactorcore.data").joinpath("xs")
-        return cls.load(Path(str(base.joinpath(library_id))))
+        """Load a library shipped in ``reactorcore/data/xs``, with its supplement if it has one.
+
+        ``<library_id>_extra`` holds materials the OpenMC runs did not contain (water and the
+        shaft alloy), built from the same nuclear data by ``tools/build_extra_xs.py``.
+        """
+        base = Path(str(resources.files("reactorcore.data").joinpath("xs")))
+        library = cls.load(base / library_id)
+        extra = base / f"{library_id}_extra"
+        return library.merged(cls.load(extra)) if extra.with_suffix(".toml").exists() else library
+
+    def merged(self, extra: XSLibrary) -> XSLibrary:
+        """This library plus the tables of ``extra`` it does not have (same group structure)."""
+        if not np.array_equal(self.group_edges_eV, extra.group_edges_eV):
+            raise XSLibraryError(f"libraries {self.id} and {extra.id}: different group edges")
+        return replace(self, tables={**extra.tables, **self.tables})
 
 
 def merge_region_tables(

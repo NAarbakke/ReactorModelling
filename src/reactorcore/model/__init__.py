@@ -7,8 +7,9 @@ Modules:
 
 * ``operating_point``: CoreInlet, Demand
 * ``shapes``: Round, Square, Rectangular
-* ``design``: ChannelLattice, FuelSpec, reflectors, Drums, Rods, Bypass, CoreDesign
+* ``design``: ChannelLattice, FuelSpec, reflectors, Drums, Rods, Shaft, Bypass, CoreDesign
 * ``requirements``: Limits, HotChannelFactors, Mission
+* ``flooding``: Flooding
 * ``settings``: SolverSettings
 * ``scenario``: Scenario (all of the above, plus dict conversion)
 
@@ -26,7 +27,9 @@ from reactorcore.model.design import (
     FuelSpec,
     RadialReflector,
     Rods,
+    Shaft,
 )
+from reactorcore.model.flooding import Flooding
 from reactorcore.model.operating_point import CoreInlet, Demand
 from reactorcore.model.requirements import HotChannelFactors, Limits, Mission
 from reactorcore.model.scenario import Scenario
@@ -42,6 +45,7 @@ __all__ = [
     "Demand",
     "DrumWeightCurve",
     "Drums",
+    "Flooding",
     "FuelSpec",
     "HotChannelFactors",
     "Limits",
@@ -52,6 +56,7 @@ __all__ = [
     "Rods",
     "Round",
     "Scenario",
+    "Shaft",
     "SolverSettings",
     "Square",
 ]

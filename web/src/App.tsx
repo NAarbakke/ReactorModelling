@@ -4,6 +4,7 @@ import { TopBar } from "./components/TopBar";
 import { DesignMap } from "./views/DesignMap";
 import { Details } from "./views/Details";
 import { Drums } from "./views/Drums";
+import { Flood } from "./views/Flood";
 import { Flux } from "./views/Flux";
 import { Overview } from "./views/Overview";
 import { Profiles } from "./views/Profiles";
@@ -13,6 +14,7 @@ const TABS = {
   profiles: { label: "Axial profiles", view: Profiles },
   flux: { label: "Neutron flux", view: Flux },
   drums: { label: "Reactivity", view: Drums },
+  flood: { label: "Water ingress", view: Flood },
   map: { label: "Design-space map", view: DesignMap },
   details: { label: "Details & warnings", view: Details },
 } as const;

@@ -29,6 +29,7 @@ __all__ = [
     "FuelSpec",
     "RadialReflector",
     "Rods",
+    "Shaft",
 ]
 
 
@@ -331,6 +332,32 @@ class Rods:
 
 
 @dataclass(frozen=True, slots=True)
+class Shaft:
+    """A solid shaft on the core axis, through the core and both axial reflectors.
+
+    It takes the place of fuel and channels, so the fuelled core becomes an annulus.
+
+    Attributes
+    ----------
+    diameter : float
+        Shaft diameter [m].
+    material : str
+        Card id of the shaft material.
+    """
+
+    diameter: float
+    material: str = "in718"
+
+    def __post_init__(self) -> None:
+        Check.positive("shaft.diameter", self.diameter)
+
+    @property
+    def radius(self) -> float:
+        """Shaft radius [m]."""
+        return self.diameter / 2.0
+
+
+@dataclass(frozen=True, slots=True)
 class Bypass:
     """Reflector and drum cooling, plus the heat deposited outside the fuel.
 
@@ -378,6 +405,8 @@ class CoreDesign:
         Inlet orifice loss coefficient per radial ring [-], innermost first. Its length must equal
         ``SolverSettings.n_rings``; the solver checks this.
     bypass : Bypass
+    shaft : Shaft, optional
+        A shaft through the core centre. Default: none.
     """
 
     shape: Round | Square | Rectangular
@@ -391,6 +420,7 @@ class CoreDesign:
     rods: Rods | None = None
     orifice_K: tuple[float, ...] | None = None
     bypass: Bypass = field(default_factory=Bypass)
+    shaft: Shaft | None = None
 
     def __post_init__(self) -> None:
         Check.positive("design.L_active", self.L_active)
@@ -404,6 +434,8 @@ class CoreDesign:
             self._check_drums_fit(self.drums)
         if self.rods is not None:
             self._check_rods_fit(self.rods)
+        if self.shaft is not None:
+            self._check_shaft_fits(self.shaft)
 
     # --- cross-component checks -----------------------------------------------------------
     def _check_lattice_fits(self) -> None:
@@ -438,6 +470,14 @@ class CoreDesign:
         if rods.insertion_depth > self.L_active:
             raise InputError("rods.insertion_depth exceeds L_active")
 
+    def _check_shaft_fits(self, shaft: Shaft) -> None:
+        fuelled = self.shape.min_dimension / 2 - self.channels.border_width - shaft.radius
+        if fuelled <= self.channels.pitch:
+            raise InputError("shaft.diameter leaves no room for fuel around the shaft")
+        rods = self.rods
+        if rods is not None and rods.ring_radius - rods.radius < shaft.radius - LENGTH_TOLERANCE:
+            raise InputError("rods.ring_radius: the rods run into the shaft")
+
     # --- derived quantities ---------------------------------------------------------------
     @property
     def R_core_equivalent(self) -> float:
@@ -450,6 +490,11 @@ class CoreDesign:
         if self.drums is None or self.drums.center_radius is None:
             return self.R_core_equivalent + self.radial_reflector.thickness / 2
         return self.drums.center_radius
+
+    @property
+    def R_shaft(self) -> float:
+        """Shaft radius [m]; 0 without a shaft."""
+        return self.shaft.radius if self.shaft is not None else 0.0
 
     def material_ids(self) -> list[str]:
         """Every material card id the design refers to (sorted, unique)."""
@@ -465,4 +510,6 @@ class CoreDesign:
             ids.add(self.drums.absorber_material)
         if self.rods:
             ids.add(self.rods.material)
+        if self.shaft:
+            ids.add(self.shaft.material)
         return sorted(ids)

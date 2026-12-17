@@ -28,12 +28,13 @@ from typing import TextIO
 import numpy as np
 
 from reactorcore.errors import InputError, ReactorModelError
+from reactorcore.io.flood_io import FloodText
 from reactorcore.io.results_io import ResultWriter
 from reactorcore.io.scenario_file import ScenarioFile
 from reactorcore.materials.loader import MaterialLibrary
 from reactorcore.model import Demand
 from reactorcore.model.scenario import Scenario
-from reactorcore.modes import CoreModel, Sweep, SweepAxis, capability, size
+from reactorcore.modes import CoreModel, FloodAnalysis, Sweep, SweepAxis, capability, size
 from reactorcore.results import CoreResult
 
 __all__ = ["CommandLine", "main"]
@@ -71,7 +72,9 @@ class CommandLine:
         run.add_argument("scenario", type=Path)
         run.add_argument("-o", "--outdir", type=Path, required=True, help="output directory")
         run.add_argument(
-            "--mode", choices=["evaluate", "capability", "sweep", "size"], default="evaluate"
+            "--mode",
+            choices=["evaluate", "capability", "sweep", "size", "flood"],
+            default="evaluate",
         )
         run.add_argument("--x", help="sweep: PATH=v1,v2,... (scenario field, e.g. demand.P)")
         run.add_argument("--y", help="sweep: PATH=v1,v2,...")
@@ -242,6 +245,19 @@ class CommandLine:
         (outdir / "size.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
         self.out.write("; ".join(lines[:3]) + "\n")
         return self.EXIT_OK if out.feasible else self.EXIT_INFEASIBLE
+
+    def _run_flood(self, scenario: Scenario, args: argparse.Namespace) -> int:
+        """Water ingress: exit code 0 if the controls can hold the flooded core subcritical."""
+        report = FloodAnalysis(scenario).run()
+        outdir = Path(args.outdir)
+        outdir.mkdir(parents=True, exist_ok=True)
+        text = FloodText(report).render()
+        (outdir / "flood.txt").write_text(text, encoding="utf-8")
+        with (outdir / "flood.csv").open("w", newline="", encoding="utf-8") as fh:
+            csv.writer(fh).writerows(FloodText(report).rows())
+        ScenarioFile.save(scenario, outdir / "scenario.toml", header="scenario of this analysis")
+        self.out.write(text + f"results written to {outdir}\n")
+        return self.EXIT_OK if report.can_be_held else self.EXIT_INFEASIBLE
 
     # --- serve ------------------------------------------------------------------------------
     HOST = "127.0.0.1"  # local only: the site is not meant to be reachable from the network

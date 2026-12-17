@@ -18,6 +18,8 @@ region              where
 ``reflector_outer`` radial reflector outside the drums
 ``reflector``       the whole radial reflector when there are no drums
 ``rods``            control rod absorber (wherever it is)
+``shaft``           the central shaft, full height
+``flood``           water in channels, rod holes and around the core (flooding analysis)
 ==================  =====================================================================
 
 The library key of a material in a region is ``"<material>@<region>"``; a library without that key
@@ -45,9 +47,12 @@ class XSRegions:
     ----------
     ring_radii : tuple of float
         Outer radius of each fuel ring [m], ascending; the last is R_ch.
+    R_inner : float
+        Inner radius of the first ring [m]: the shaft radius, 0 without a shaft.
     """
 
     ring_radii: tuple[float, ...]
+    R_inner: float = 0.0
 
     BORDER = "border"
     AXIAL = "axial"
@@ -56,24 +61,28 @@ class XSRegions:
     DRUMS = "drums"
     REFLECTOR_OUTER = "reflector_outer"
     RODS = "rods"
+    SHAFT = "shaft"
+    FLOOD = "flood"
     SEPARATOR = "@"
 
     @classmethod
-    def for_radius(cls, R_ch: float, edge_widths: tuple[float, ...] = EDGE_WIDTHS) -> XSRegions:
+    def for_radius(
+        cls, R_ch: float, edge_widths: tuple[float, ...] = EDGE_WIDTHS, R_inner: float = 0.0
+    ) -> XSRegions:
         """Rings for a channelled radius ``R_ch``; rings that do not fit are dropped."""
         radii = [R_ch]
         r = R_ch
         for w in edge_widths:
             r -= w
-            if r <= 0.0:
+            if r <= R_inner:
                 break
             radii.append(r)
-        return cls(tuple(sorted(radii)))
+        return cls(tuple(sorted(radii)), R_inner)
 
     @property
     def fuel_rings(self) -> list[tuple[str, float, float]]:
         """(name, r_inner, r_outer) of every fuel ring, innermost first."""
-        inner = (0.0, *self.ring_radii[:-1])
+        inner = (self.R_inner, *self.ring_radii[:-1])
         return [
             (f"fuel_{i}", r0, r1)
             for i, (r0, r1) in enumerate(zip(inner, self.ring_radii, strict=True))

@@ -10,6 +10,8 @@ from __future__ import annotations
 import dataclasses
 import math
 
+import numpy as np
+
 from reactorcore.coupling.picard import CoupledSolution, CoupledSolver
 from reactorcore.coupling.reactivity import BurnupAllowance, NeutronicsReport, ReactivityAnalysis
 from reactorcore.depletion.chain import ShortChain
@@ -209,6 +211,29 @@ class CoreModel:
             )
         ]
 
+    def _shaft_warnings(self, th: ThermalHydraulicSolution) -> list[ModelWarning]:
+        """The shaft's temperature is not solved for; compare the channel wall next to it."""
+        card = self.materials.shaft
+        if card is None:
+            return []
+        T_wall = float(np.nanmax(th.profiles.T_wall[0]))
+        T_max = float(card.get("T_max")(T_wall))
+        hot = T_wall > T_max
+        return [
+            ModelWarning(
+                WarningCode.APPROXIMATION,
+                "shaft heating and cooling are not modelled; it is taken at the wall temperature "
+                f"of the channels around it, up to {T_wall:.0f} K "
+                + (
+                    f"(above the {T_max:.0f} K limit of '{card.id}': it would need its own cooling)"
+                    if hot
+                    else f"(limit of '{card.id}': {T_max:.0f} K)"
+                ),
+                "shaft",
+                severity=Severity.WARNING if hot else Severity.INFO,
+            )
+        ]
+
     def _result(
         self,
         P: float,
@@ -223,6 +248,7 @@ class CoreModel:
         scn = self.scenario
         margins = ThermalHydraulicMargins(scn.limits, self.materials).build(th)
         warnings = list(coupled.warnings if coupled is not None else th.warnings)
+        warnings += self._shaft_warnings(th)
         if coupled is not None:
             warnings += CrossCheckRecord.reference().warnings()
         if report is not None:
