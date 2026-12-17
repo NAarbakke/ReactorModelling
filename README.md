@@ -16,6 +16,7 @@ its margin to every limit.
 > * the interactive site (FastAPI + React);
 > * Phase 6 so far: the diffusion-OpenMC gaps are reported with every result, and burnup is
 >   estimated for missions of up to 48 h.
+> * Phase 7: water ingress (dry against flooded, drums and rods) and a central shaft.
 >
 > What could come next is in `docs/future_development.md`.
 
@@ -60,7 +61,25 @@ reactorcore run src/reactorcore/data/reference/reference_design.toml -o out/
 reactorcore run scenario.toml --mode capability -o out/      # P_max and the binding limit
 reactorcore run scenario.toml --mode sweep --x demand.P=8e6,12e6,16e6 --y design.fuel.enrichment=0.2,0.25,0.3 -o out/
 reactorcore run scenario.toml --mode size --var radial_reflector.thickness=0.12:0.2 -o out/
+reactorcore run scenario.toml --mode flood -o out/           # water ingress: can it be held subcritical?
 ```
+
+Two optional blocks extend a scenario:
+
+```toml
+[design.shaft]          # solid shaft through the core centre
+diameter = 0.06         # m
+material = "in718"
+
+[flooding]              # only read by --mode flood (default: fully flooded, standing in water)
+water_fraction = 1.0
+submerged = true
+```
+
+`flood` compares the cold core dry and flooded with the drums and rods in and out, and writes
+`flood.txt` and `flood.csv`. Exit code 0 = some setting of the controls holds the flooded core
+subcritical with the required margin, 1 = none does. Its k is an estimate, not a criticality-safety
+result: see `docs/phases/phase7_notes.md`.
 
 `run` writes `result.npz` (every array, dotted keys such as `profiles.T_fuel_max`), `margins.csv`,
 `profiles.csv` (one row per channel and axial node), `summary.txt` and a copy of the scenario. With

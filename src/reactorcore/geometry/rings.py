@@ -24,15 +24,16 @@ class RingPartition:
     Attributes
     ----------
     r_edges : ndarray, shape (n_rings + 1,)
-        Ring boundary radii [m], from 0 to R.
+        Ring boundary radii [m], from 0 (or the shaft radius) to R.
     """
 
     r_edges: FloatArray
 
     @classmethod
-    def equal_area(cls, R: float, n_rings: int) -> RingPartition:
-        """Rings of equal area over a disc of radius ``R`` [m]."""
-        return cls(R * np.sqrt(np.linspace(0.0, 1.0, n_rings + 1)))
+    def equal_area(cls, R: float, n_rings: int, R_inner: float = 0.0) -> RingPartition:
+        """Rings of equal area over a disc of radius ``R`` [m], or over R_inner < r < R."""
+        x0 = (R_inner / R) ** 2
+        return cls(R * np.sqrt(np.linspace(x0, 1.0, n_rings + 1)))
 
     @property
     def n_rings(self) -> int:

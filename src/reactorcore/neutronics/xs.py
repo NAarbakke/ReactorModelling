@@ -188,6 +188,25 @@ class GroupXS:
             np.broadcast_to(chi, total["sigma_t"].shape).copy(),
         )
 
+    def self_shielded(self, chord: float) -> GroupXS:
+        """This absorber as lumps of mean chord ``chord`` [m] smeared into a larger volume.
+
+        Smearing exposes every absorber atom to the full flux; in a solid lump the surface shades
+        the inside. The flux in the lump is about 1/(1 + Σ_a·l) of the flux around it (Wigner's
+        rational approximation; l = the diameter of a long rod), so Σ_a is reduced by that factor.
+        For a black lump this is the surface-limited rate: every neutron that enters is absorbed.
+        """
+        sa = np.maximum(self.sigma_a, 0.0)
+        removed = sa * (1.0 - 1.0 / (1.0 + sa * chord))
+        return GroupXS(
+            self.sigma_t - removed,
+            self.sigma_tr - removed,
+            self.sigma_s,
+            self.nu_sigma_f,
+            self.kappa_sigma_f,
+            self.chi,
+        )
+
     def perturbed(self, d_absorption: FloatArray, d_nu_fission: FloatArray) -> GroupXS:
         """This medium with extra absorption and ν-fission [1/m] (same shape as Σ_t), e.g. from
         a change of composition. Absorption adds to Σ_t and Σ_tr (so to the removal and to

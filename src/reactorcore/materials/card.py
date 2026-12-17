@@ -22,8 +22,8 @@ __all__ = ["CATEGORIES", "PROPERTY_UNITS", "Dispersion", "MaterialCard", "Proper
 
 FloatArray = npt.NDArray[np.float64]
 
-Category = Literal["fuel", "coating", "reflector", "absorber", "structure"]
-CATEGORIES: tuple[str, ...] = ("fuel", "coating", "reflector", "absorber", "structure")
+Category = Literal["fuel", "coating", "reflector", "absorber", "structure", "shaft"]
+CATEGORIES: tuple[str, ...] = ("fuel", "coating", "reflector", "absorber", "structure", "shaft")
 
 #: Canonical SI units for each property. A card must state exactly these.
 PROPERTY_UNITS: dict[str, str] = {
@@ -54,6 +54,7 @@ _REQUIRED_BY_CATEGORY: dict[str, tuple[str, ...]] = {
     "reflector": (),
     "absorber": (),
     "structure": (),
+    "shaft": (),
 }
 
 

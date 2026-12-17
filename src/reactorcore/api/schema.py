@@ -24,6 +24,7 @@ ROLE_CATEGORIES: dict[str, set[str]] = {
     "structure": {"coating", "structure"},
     "reflector": {"reflector"},
     "absorber": {"absorber"},
+    "shaft": {"shaft", "structure", "coating"},
 }
 
 
@@ -179,6 +180,12 @@ class InputSchema:
             ), optional=d + "rods", default={
                 "count": 6, "ring_radius": 0.1, "radius": 0.01, "insertion_depth": 0.0,
                 "material": "b4c"}),
+            InputGroup("shaft", "Central shaft", "design", (
+                F(d + "shaft.diameter", "Shaft diameter", unit="cm", scale=100, min=0.5, max=100,
+                  step=0.25, help="Solid, through the core and both axial reflectors. It replaces "
+                  "fuel and channels."),
+                mat(d + "shaft.material", "Material", "shaft"),
+            ), optional=d + "shaft", default={"diameter": 0.06, "material": "in718"}),
             InputGroup("bypass", "Bypass", "design", (
                 F(d + "bypass.mdot_fraction", "Bypass flow fraction", unit="%", scale=100, min=0,
                   max=60, step=0.5),
@@ -218,6 +225,11 @@ class InputSchema:
                 F("mission.energy_MWd", "Energy (burnup allowance)", unit="MWd", min=0, max=1e5,
                   step=10),
             ), optional="mission", default={"energy_MWd": 200.0}),
+            InputGroup("flooding", "Water ingress", "requirements", (
+                F("flooding.water_fraction", "Open volume filled with water", unit="%", scale=100,
+                  min=0, max=100, step=5),
+                F("flooding.submerged", "Reactor standing in water", "boolean"),
+            ), optional="flooding", default={"water_fraction": 1.0, "submerged": True}),
             InputGroup("settings", "Solver", "settings", (
                 F("settings.power_shape", "Power shape", "select", options=(
                     Option("coupled", "coupled (neutronics)"),

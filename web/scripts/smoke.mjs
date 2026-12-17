@@ -20,6 +20,9 @@ const shot = async (name) => {
   await page.screenshot({ path: `${out}${name}.png`, fullPage: true });
   console.log(`screenshot ${name}`);
 };
+// Views dim (.stale) while what they show is out of date.
+const fresh = (timeout) =>
+  page.waitForFunction(() => !document.querySelector(".content .stale"), null, { timeout });
 const tab = (label) => page.getByRole("tab", { name: label }).click();
 
 await page.goto(url);
@@ -45,18 +48,33 @@ await shot("4-drums");
 await tab("Details & warnings");
 await shot("5-details");
 
+await tab("Water ingress");
+await page.getByText("Can the flooded core be held subcritical?").waitFor({ timeout: 60_000 });
+await shot("6-water-ingress");
+await page.getByRole("button", { name: "Add control rods" }).click();
+await page.getByText("Inserting the rods").waitFor({ timeout: 90_000 });
+const solved = page.waitForResponse((r) => r.url().endsWith("/api/flood"), { timeout: 90_000 });
+await page.locator("summary", { hasText: "Central shaft" }).getByRole("checkbox").check();
+await solved;
+await fresh(90_000);
+await shot("7-water-rods-shaft");
+await page.getByRole("button", { name: "Run", exact: true }).click();
+await tab("Overview");
+await fresh(60_000);
+await shot("8-overview-shaft");
+
 await tab("Design-space map");
 await page.getByLabel("x axis points").fill("3");
 await page.getByLabel("y axis points").fill("3");
 await page.getByRole("button", { name: "Run sweep" }).click();
 await page.getByText(/solved, rest cached/).waitFor({ timeout: 240_000 });
-await shot("6-design-map");
+await shot("9-design-map");
 
 await page.getByRole("button", { name: "dark" }).click();
 await tab("Overview");
-await shot("7-overview-dark");
+await shot("10-overview-dark");
 await tab("Axial profiles");
-await shot("8-profiles-dark");
+await shot("11-profiles-dark");
 
 await browser.close();
 if (errors.length) {

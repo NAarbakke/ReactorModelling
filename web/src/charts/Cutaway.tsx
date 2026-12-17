@@ -123,6 +123,10 @@ export function Cutaway({ geometry, field, cmap, result, zCut, onZCut }: {
               );
             })}
           {!field && <path d={annulus(radialC.x, radialC.y, 0, g.R_channelled * k)} style={{ fill: "var(--mat-fuel)" }} />}
+          {g.shaft && (
+            <circle cx={radialC.x} cy={radialC.y} r={g.shaft.radius * k} pointerEvents="none"
+              style={{ fill: "var(--mat-structure)", stroke: "var(--axis)" }} strokeWidth={1} />
+          )}
         </g>
         {g.th_ring_edges.slice(1, -1).map((r) => (
           <path key={r} d={annulus(radialC.x, radialC.y, 0, r * k)} fill="none" style={{ stroke: "var(--surface-1)" }}
@@ -173,6 +177,10 @@ export function Cutaway({ geometry, field, cmap, result, zCut, onZCut }: {
               });
             }),
           )}
+        {g.shaft && (
+          <rect x={axialX0 - g.shaft.radius * k} y={axialY(g.z_top)} width={2 * g.shaft.radius * k} height={H * k}
+            pointerEvents="none" style={{ fill: "var(--mat-structure)", stroke: "var(--axis)" }} strokeWidth={1} />
+        )}
         <rect x={axialX0 - R * k} y={axialY(g.z_top)} width={2 * R * k} height={H * k} fill="none" style={{ stroke: "var(--axis)" }} />
         <line x1={axialX0} x2={axialX0} y1={axialY(g.z_top) - 4} y2={axialY(g.z_bottom) + 4} style={{ stroke: "var(--text-tertiary)" }} strokeDasharray="6 3 1 3" />
         {/* plane of the radial section */}

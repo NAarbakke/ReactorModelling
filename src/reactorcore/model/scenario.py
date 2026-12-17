@@ -12,6 +12,7 @@ from typing import Any
 from reactorcore.errors import InputError
 from reactorcore.gas.composition import GasComposition
 from reactorcore.model.design import CoreDesign
+from reactorcore.model.flooding import Flooding
 from reactorcore.model.operating_point import CoreInlet, Demand
 from reactorcore.model.requirements import HotChannelFactors, Limits, Mission
 from reactorcore.model.settings import SolverSettings
@@ -51,6 +52,8 @@ class Scenario:
     settings : SolverSettings
     hot_channel_factors : HotChannelFactors
     mission : Mission, optional
+    flooding : Flooding, optional
+        Water state of the flooding analysis; no effect on the operating modes.
     description : str
         Free text, e.g. to say which values are illustrative.
     """
@@ -63,6 +66,7 @@ class Scenario:
     settings: SolverSettings = field(default_factory=SolverSettings)
     hot_channel_factors: HotChannelFactors = field(default_factory=HotChannelFactors)
     mission: Mission | None = None
+    flooding: Flooding | None = None
     description: str = ""
 
     @classmethod

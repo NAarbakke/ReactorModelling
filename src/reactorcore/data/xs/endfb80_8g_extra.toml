@@ -1,0 +1,19 @@
+# Cross-section library 'endfb80_8g_extra'. Arrays in endfb80_8g_extra.npz.
+
+id = "endfb80_8g_extra"
+group_edges_eV = [20000000.0, 2231000.0, 821000.0, 111000.0, 9119.0, 335.5, 4.0, 0.625, 1e-05]
+[metadata]
+generator = "tools/build_extra_xs.py"
+nuclear_data = "ENDF/B-VIII.0 (openmc.org HDF5)"
+samples = 60000
+placeholder = false
+
+[materials.water]
+temperatures_K = [293.6]
+density_ref = 998.2
+card_version = "1.0"
+
+[materials.in718]
+temperatures_K = [293.6, 600.0, 900.0, 1200.0]
+density_ref = 8190.0
+card_version = "1.0"

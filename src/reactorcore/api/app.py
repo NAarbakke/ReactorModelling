@@ -122,6 +122,10 @@ def create_app(session: Session | None = None, static_dir: Path | None = None) -
     def worth_curve(body: WorthBody) -> Any:
         return session.worth_curve(_scenario(session, body.scenario), body.n_points)
 
+    @app.post("/api/flood")
+    def flood(body: ScenarioBody) -> Any:
+        return session.flood(_scenario(session, body.scenario))
+
     @app.post("/api/sweep")
     def sweep(body: SweepBody) -> dict[str, str]:
         scn = _scenario(session, body.scenario)

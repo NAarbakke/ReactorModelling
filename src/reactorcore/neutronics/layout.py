@@ -18,6 +18,10 @@ drum half-rings        R_c − r_d < r < R_c     reflector + absorber; the absor
 rods (overlay)         ring ± r_rod, all z     rod channel fraction f = n π r²/A_ring (ring widened
                                                until f ≤ 0.5: diffusion cannot treat pure void);
                                                absorber from z = L − depth up to the top, void below
+shaft                  r < R_shaft, all z      shaft material; the fuel rings then start at R_shaft
+water (flooding only)  open volumes            water_fraction × the void fraction of every zone
+surrounding water      20 cm outside every     water, when the reactor is submerged (thicker water
+(flooding only)        outer surface           adds no reactivity)
 =====================  ======================  =====================================================
 
 Every zone carries a cross-section region (:mod:`.regions`): each material in it uses the
@@ -42,6 +46,7 @@ from reactorcore.errors import ModelWarning, Severity, WarningCode
 from reactorcore.geometry.core_geometry import CoreGeometry
 from reactorcore.geometry.mesh import StructuredMesh, edges_for_zones
 from reactorcore.model.design import CoreDesign, DrumWeightCurve
+from reactorcore.model.flooding import Flooding
 from reactorcore.model.settings import SolverSettings
 from reactorcore.model.shapes import Rectangular, Round
 from reactorcore.neutronics.regions import XSRegions
@@ -49,6 +54,13 @@ from reactorcore.neutronics.regions import XSRegions
 __all__ = ["CoreNeutronicsLayout", "Zone", "drum_weight"]
 
 FloatArray = npt.NDArray[np.float64]
+
+#: Library key of liquid water.
+WATER = "water"
+#: Thickness of the water modelled around a submerged reactor [m].
+WATER_JACKET = 0.20
+#: Mesh cells across that water: thin next to the reactor, where the flux falls off.
+JACKET_EDGES = (0.01, 0.03, 0.07, 0.12, WATER_JACKET)
 
 
 def drum_weight(theta_deg: float, curve: DrumWeightCurve | None = None) -> float:
@@ -143,7 +155,10 @@ class CoreNeutronicsLayout:
     # --- construction -----------------------------------------------------------------------
     @classmethod
     def from_design(
-        cls, design: CoreDesign, settings: SolverSettings | None = None
+        cls,
+        design: CoreDesign,
+        settings: SolverSettings | None = None,
+        flooding: Flooding | None = None,
     ) -> CoreNeutronicsLayout:
         settings = settings or SolverSettings()
         warnings: list[ModelWarning] = []
@@ -157,18 +172,14 @@ class CoreNeutronicsLayout:
                     sev = Severity.SEVERE
             warnings.append(ModelWarning(WarningCode.EQUIVALENT_CYLINDER, msg, severity=sev))
 
-        geo = CoreGeometry(
-            design.shape,
-            design.channels,
-            design.L_active,
-            design.fuel.coating_thickness,
-            design.channels.border_width,
-        )
+        geo = CoreGeometry.from_design(design)
         cell = geo.cell
         f_fuel = cell.fuel_area / cell.area
         f_coat = cell.coating_area / cell.area
         f_void = cell.flow_area / cell.area
-        R_ch, R_core = geo.R_channelled, design.R_core_equivalent
+        R_ch, R_core, R_sh = geo.R_channelled, design.R_core_equivalent, design.R_shaft
+        wet = flooding.water_fraction if flooding is not None else 0.0
+        channel_water = {WATER: f_void * wet} if wet > 0.0 else {}
         R_out = R_core + design.radial_reflector.thickness
         L = design.L_active
         ax = design.axial_reflector
@@ -178,10 +189,20 @@ class CoreNeutronicsLayout:
         fuel_comp = {design.fuel.material: f_fuel}
         if design.fuel.coating_material is not None:
             fuel_comp[design.fuel.coating_material] = f_coat
-        regions = XSRegions.for_radius(R_ch)
+        fuel_comp |= channel_water
+        water_region = {WATER: XSRegions.FLOOD}
+        regions = XSRegions.for_radius(R_ch, R_inner=R_sh)
         R = XSRegions
         zones = [
-            Zone(name, (r0, r1), (0.0, L), fuel_comp, channelled=True, region=name)
+            Zone(
+                name,
+                (r0, r1),
+                (0.0, L),
+                fuel_comp,
+                channelled=True,
+                region=name,
+                material_regions=water_region,
+            )
             for name, r0, r1 in regions.fuel_rings
         ]
         zones += [
@@ -194,11 +215,12 @@ class CoreNeutronicsLayout:
             ),
             Zone(
                 "axial_reflector_inlet",
-                (0.0, R_ch),
+                (R_sh, R_ch),
                 (z_bot, 0.0),
-                {ax_refl: 1.0 - f_void},
+                {ax_refl: 1.0 - f_void, **channel_water},
                 channelled=True,
                 region=R.AXIAL,
+                material_regions=water_region,
             ),
             Zone(
                 "axial_reflector_inlet_solid",
@@ -209,11 +231,12 @@ class CoreNeutronicsLayout:
             ),
             Zone(
                 "axial_reflector_outlet",
-                (0.0, R_ch),
+                (R_sh, R_ch),
                 (L, z_top),
-                {ax_refl: 1.0 - f_void},
+                {ax_refl: 1.0 - f_void, **channel_water},
                 channelled=True,
                 region=R.AXIAL,
+                material_regions=water_region,
             ),
             Zone(
                 "axial_reflector_outlet_solid",
@@ -224,6 +247,17 @@ class CoreNeutronicsLayout:
             ),
         ]
         r_breaks = [0.0, *regions.ring_radii, R_core]
+        if design.shaft is not None:
+            zones.append(
+                Zone(
+                    "shaft",
+                    (0.0, R_sh),
+                    (z_bot, z_top),
+                    {design.shaft.material: 1.0},
+                    region=R.SHAFT,
+                )
+            )
+            r_breaks.append(R_sh)
         if design.drums is not None:
             dr = design.drums
             Rc, rd = design.drum_center_radius, dr.radius
@@ -286,10 +320,21 @@ class CoreNeutronicsLayout:
             r_breaks.append(R_out)
 
         z_breaks = [z_bot, 0.0, L, z_top]
+        if flooding is not None and flooding.submerged:
+            R_wet = R_out + WATER_JACKET
+            z_lo, z_hi = z_bot - WATER_JACKET, z_top + WATER_JACKET
+            jacket = {
+                "water_outside": ((R_out, R_wet), (z_bot, z_top)),
+                "water_below": ((0.0, R_wet), (z_lo, z_bot)),
+                "water_above": ((0.0, R_wet), (z_top, z_hi)),
+            }
+            zones += [
+                Zone(name, r, z, {WATER: 1.0}, region=R.FLOOD) for name, (r, z) in jacket.items()
+            ]
         rods = design.rods
         rod_ring: tuple[float, float] | None = None
         if rods is not None:
-            rod_ring = cls._rod_ring(rods.ring_radius, rods.radius, rods.count)
+            rod_ring = cls._rod_ring(rods.ring_radius, rods.radius, rods.count, R_sh)
             r0, r1 = rod_ring
             r_breaks += [r0, r1]
             z_breaks.append(L - rods.insertion_depth)
@@ -298,6 +343,10 @@ class CoreNeutronicsLayout:
         h_z = L / settings.nz_neutronics
         r_edges = edges_for_zones(sorted(set(r_breaks)), h_r)
         z_edges = edges_for_zones(sorted(set(z_breaks)), h_z)
+        if flooding is not None and flooding.submerged:
+            steps = np.array(JACKET_EDGES)
+            r_edges = np.concatenate([r_edges, R_out + steps])
+            z_edges = np.concatenate([z_bot - steps[::-1], z_edges, z_top + steps])
         mesh = StructuredMesh(r_edges, z_edges, "cylindrical")
 
         rc, zc = mesh.r_centres, mesh.z_centres
@@ -318,7 +367,9 @@ class CoreNeutronicsLayout:
                 rods.count,
                 rods.radius,
                 rods.material,
-                L - rods.insertion_depth,
+                (L - rods.insertion_depth, z_top),
+                z_bot,
+                wet,
             )
         return cls(
             mesh,
@@ -340,8 +391,19 @@ class CoreNeutronicsLayout:
     MAX_ROD_FRACTION = 0.5
 
     @classmethod
-    def _rod_ring(cls, ring_radius: float, radius: float, count: int) -> tuple[float, float]:
-        """Annulus [r0, r1] the rods are smeared over: ring ± radius, widened until f ≤ 0.5."""
+    def _rod_ring(
+        cls, ring_radius: float, radius: float, count: int, R_shaft: float = 0.0
+    ) -> tuple[float, float]:
+        """Annulus [r0, r1] the rods are smeared over: ring ± radius, widened until f ≤ 0.5
+        (outward only, where it would otherwise reach into the shaft)."""
+        r0, r1 = cls._free_rod_ring(ring_radius, radius, count)
+        if r0 >= R_shaft:
+            return r0, r1
+        need = count * math.pi * radius**2 / cls.MAX_ROD_FRACTION
+        return R_shaft, max(r1, math.sqrt(R_shaft**2 + need / math.pi))
+
+    @classmethod
+    def _free_rod_ring(cls, ring_radius: float, radius: float, count: int) -> tuple[float, float]:
         area = count * math.pi * radius**2
         r0, r1 = max(0.0, ring_radius - radius), ring_radius + radius
         need = area / cls.MAX_ROD_FRACTION
@@ -364,9 +426,12 @@ class CoreNeutronicsLayout:
         count: int,
         radius: float,
         material: str,
-        z_tip: float,
+        z_rod: tuple[float, float],
+        z_bot: float,
+        water_fraction: float,
     ) -> tuple[npt.NDArray[np.intp], list[Zone]]:
-        """Replace the cells in the rod ring by zones with the rod channels mixed in."""
+        """Replace the cells in the rod ring by zones with the rod channels mixed in: absorber over
+        ``z_rod``, else empty (or flooded). Water around a submerged reactor is left alone."""
         a_ring = math.pi * (ring[1] ** 2 - ring[0] ** 2)
         f = min(1.0, count * math.pi * radius**2 / a_ring)
         zones = list(zones)
@@ -375,7 +440,9 @@ class CoreNeutronicsLayout:
         new_ids: dict[tuple[int, bool], int] = {}
         out = index.copy()
         for iz in range(mesh.nz):
-            inserted = zc[iz] > z_tip
+            if not z_bot < zc[iz] < z_rod[1]:
+                continue
+            inserted = zc[iz] > z_rod[0]
             for ir in np.nonzero(in_ring)[0]:
                 key = (int(index[iz, ir]), bool(inserted))
                 if key not in new_ids:
@@ -383,6 +450,8 @@ class CoreNeutronicsLayout:
                     comp = {m: v * (1.0 - f) for m, v in base.composition.items()}
                     if inserted:
                         comp[material] = comp.get(material, 0.0) + f
+                    elif water_fraction > 0.0:
+                        comp[WATER] = comp.get(WATER, 0.0) + f * water_fraction
                     suffix = "rod_in" if inserted else "rod_channel"
                     zones.append(
                         Zone(
@@ -392,7 +461,11 @@ class CoreNeutronicsLayout:
                             comp,
                             channelled=base.channelled,
                             region=base.region,
-                            material_regions={**base.material_regions, material: XSRegions.RODS},
+                            material_regions={
+                                **base.material_regions,
+                                material: XSRegions.RODS,
+                                WATER: XSRegions.FLOOD,
+                            },
                         )
                     )
                     new_ids[key] = len(zones) - 1

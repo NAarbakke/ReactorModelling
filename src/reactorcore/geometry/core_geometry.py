@@ -12,7 +12,7 @@ import math
 from dataclasses import dataclass
 
 from reactorcore.geometry.unit_cell import UnitCell
-from reactorcore.model.design import ChannelLattice
+from reactorcore.model.design import ChannelLattice, CoreDesign
 from reactorcore.model.shapes import Rectangular, Round, Square
 
 __all__ = ["CoreGeometry"]
@@ -34,6 +34,8 @@ class CoreGeometry:
         Channel-wall coating thickness [m].
     border_width : float
         Unchannelled border inside the outer boundary [m].
+    R_shaft : float
+        Radius of the central shaft, which holds no channels [m]. 0 = no shaft.
     """
 
     shape: Round | Square | Rectangular
@@ -41,6 +43,18 @@ class CoreGeometry:
     L_active: float
     coating_thickness: float
     border_width: float
+    R_shaft: float = 0.0
+
+    @classmethod
+    def from_design(cls, design: CoreDesign) -> CoreGeometry:
+        return cls(
+            design.shape,
+            design.channels,
+            design.L_active,
+            design.fuel.coating_thickness,
+            design.channels.border_width,
+            design.R_shaft,
+        )
 
     @property
     def cell(self) -> UnitCell:
@@ -48,8 +62,8 @@ class CoreGeometry:
         return UnitCell.from_lattice(self.lattice, self.coating_thickness)
 
     @property
-    def channelled_area(self) -> float:
-        """Cross-section area inside the border, where channels are placed [m²]."""
+    def area_inside_border(self) -> float:
+        """Cross-section area inside the border, shaft included [m²]."""
         b = self.border_width
         s = self.shape
         if isinstance(s, Round):
@@ -59,9 +73,14 @@ class CoreGeometry:
         return (s.W - 2 * b) * (s.H - 2 * b)
 
     @property
+    def channelled_area(self) -> float:
+        """Cross-section area where channels are placed: inside the border, off the shaft [m²]."""
+        return self.area_inside_border - math.pi * self.R_shaft**2
+
+    @property
     def R_channelled(self) -> float:
-        """Equivalent-area radius of the channelled region [m]."""
-        return math.sqrt(self.channelled_area / math.pi)
+        """Outer equivalent-area radius of the channelled region [m]."""
+        return math.sqrt(self.area_inside_border / math.pi)
 
     @property
     def n_channels(self) -> float:

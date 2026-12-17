@@ -140,7 +140,14 @@ The short chain is built for missions of up to 48 h, and longer missions are fla
   * Microscopic constants at more than one spectrum.
 * **Out of scope.** The spec rules out detailed depletion.
 
-## 7. Smaller items
+## 7. OpenMC check of the flooded core
+
+The water-ingress results are diffusion estimates with the dry core's fuel constants
+(`docs/phases/phase7_notes.md`). Needed: water and the shaft in `OpenMCCoreModel`, a flooded
+cross-check at 0° and 180°, and a flooded set of fuel constants. Do this before relying on any
+design that looks subcritical by less than several thousand pcm.
+
+## 8. Smaller items
 
 * **Coupled `evaluate` runtime.** About 3.7 s against the spec's 0.5 s target; the prescribed-shape
   path meets it.

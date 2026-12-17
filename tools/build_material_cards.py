@@ -309,6 +309,24 @@ def b4c_card() -> dict[str, Any]:
     }
 
 
+def in718_card() -> dict[str, Any]:
+    note = "nominal alloy 718 value, not checked against a datasheet"
+    return {
+        "id": "in718",
+        "name": "Nickel alloy 718 (shaft)",
+        "version": VERSION,
+        "category": "shaft",
+        # Nominal 52.5 Ni, 19 Cr, 18.5 Fe, 5.1 Nb, 3.05 Mo wt% as atom ratios; Ti and Al as iron.
+        "composition": "Ni105Cr43Fe42Nb6Mo4",
+        "xs_library_id": "in718",
+        "description": "Central shaft. Cross sections from tools/build_extra_xs.py.",
+        "density": placeholder("kg/m^3", 8190.0, note),
+        "conductivity": placeholder("W/(m*K)", 11.4, note + " (room temperature)"),
+        "specific_heat": placeholder("J/(kg*K)", 435.0, note + " (room temperature)"),
+        "T_max": placeholder("K", 920.0, "illustrative: typical service limit near 650 C"),
+    }
+
+
 def main() -> None:
     writer = TomlWriter()
     header = (
@@ -316,7 +334,7 @@ def main() -> None:
         "Do not edit by hand: change the correlations or the tool and regenerate.\n"
         "Properties marked placeholder = true have no source yet."
     )
-    for build in (un_card, uo2_card, sic_card, beo_card, b4c_card):
+    for build in (un_card, uo2_card, sic_card, beo_card, b4c_card, in718_card):
         card = build()
         path = CARD_DIR / f"{card['id']}.toml"
         path.write_text(writer.dumps(card, header=header), encoding="utf-8")

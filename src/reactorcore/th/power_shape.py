@@ -83,12 +83,21 @@ class PrescribedPowerShape:
     delta_r, delta_z : float
         Radial and axial extrapolation distances [m]. With a reflector these stand in for the
         reflector savings. Illustrative until the neutronics replaces this shape (Phase 4).
+    R_shaft : float
+        Radius of a central shaft [m]. The shape is the bare cylinder's with the shaft cut out,
+        so its peak moves to the shaft surface; the shaft's own effect on it is not modelled.
     """
 
     def __init__(
-        self, R_channelled: float, L_active: float, delta_r: float, delta_z: float
+        self,
+        R_channelled: float,
+        L_active: float,
+        delta_r: float,
+        delta_z: float,
+        R_shaft: float = 0.0,
     ) -> None:
         self.R = R_channelled
+        self.R_shaft = R_shaft
         self.L = L_active
         self.R_ext = R_channelled + delta_r
         self.H_ext = L_active + 2.0 * delta_z
@@ -111,9 +120,15 @@ class PrescribedPowerShape:
 
     @property
     def peaking_radial(self) -> float:
-        """Peak / disc-average of the radial shape, aR/(2 J1(aR)) [-]."""
-        aR = self.a * self.R
-        return float(aR / (2.0 * j1(aR)))
+        """Peak / average of the radial shape over the fuel; aR/(2 J1(aR)) without a shaft [-]."""
+        mean = self._radial_integral / (math.pi * (self.R**2 - self.R_shaft**2))
+        return float(self.radial(self.R_shaft) / mean)
+
+    @property
+    def _radial_integral(self) -> float:
+        """∫ J0(a r) 2πr dr over the fuel [m²]."""
+        r, r0 = self.R, self.R_shaft
+        return float(2.0 * math.pi * (r * j1(self.a * r) - r0 * j1(self.a * r0)) / self.a)
 
     @property
     def peaking_axial(self) -> float:
@@ -130,13 +145,16 @@ class PrescribedPowerShape:
         n_channels = rings.areas / cell_area
         total = float(np.sum(n_channels * trapezoid(unscaled, z, axis=1)))
         scale = P_fuel / total if total > 0 else 0.0
+        peak = float(self.radial(self.R_shaft))
         return RingPowerMap(
-            z=z, q_lin_rings=unscaled * scale, q_lin_hot=cell_area * axial * scale, r_hot=0.0
+            z=z,
+            q_lin_rings=unscaled * scale,
+            q_lin_hot=cell_area * peak * axial * scale,
+            r_hot=self.R_shaft,
         )
 
     def density(self, r: FloatArray, z: FloatArray, P_fuel: float) -> FloatArray:
         """Homogenised power density q'''(r, z) [W/m³] on a grid, shape (n_r, n_z)."""
-        radial_int = 2.0 * math.pi * self.R * j1(self.a * self.R) / self.a
         axial_int = 2.0 / self.b * math.sin(self.b * self.L / 2.0)
-        C = P_fuel / (radial_int * axial_int)
+        C = P_fuel / (self._radial_integral * axial_int)
         return np.asarray(C * np.outer(self.radial(r), self.axial(z)), dtype=np.float64)

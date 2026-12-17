@@ -20,7 +20,7 @@ class MaterialSet:
     Attributes
     ----------
     fuel, structure, radial_reflector, axial_reflector : MaterialCard
-    coating, drum_absorber, rod_absorber : MaterialCard or None
+    coating, drum_absorber, rod_absorber, shaft : MaterialCard or None
     """
 
     fuel: MaterialCard
@@ -30,6 +30,7 @@ class MaterialSet:
     coating: MaterialCard | None = None
     drum_absorber: MaterialCard | None = None
     rod_absorber: MaterialCard | None = None
+    shaft: MaterialCard | None = None
 
     @classmethod
     def for_design(cls, design: CoreDesign, library: MaterialLibrary | None = None) -> MaterialSet:
@@ -43,6 +44,7 @@ class MaterialSet:
             coating=lib.get(design.fuel.coating_material) if design.fuel.coating_material else None,
             drum_absorber=lib.get(design.drums.absorber_material) if design.drums else None,
             rod_absorber=lib.get(design.rods.material) if design.rods else None,
+            shaft=lib.get(design.shaft.material) if design.shaft else None,
         )
 
     def cards(self) -> list[MaterialCard]:
@@ -56,6 +58,7 @@ class MaterialSet:
             self.axial_reflector,
             self.drum_absorber,
             self.rod_absorber,
+            self.shaft,
         ):
             if card is not None:
                 seen.setdefault(card.id, card)

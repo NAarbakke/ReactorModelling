@@ -118,6 +118,8 @@ class OpenMCCoreModel:
     ) -> None:
         if not isinstance(design.shape, Round):
             raise InputError("OpenMC model: only round cores are supported")
+        if design.shaft is not None:
+            raise InputError("OpenMC model: a central shaft is not supported yet")
         missing = set(self._material_ids(design)) - set(states)
         if missing:
             raise InputError(f"OpenMC model: no state for materials {sorted(missing)}")
@@ -131,13 +133,7 @@ class OpenMCCoreModel:
             mat = self.factory.build(base, states[base])
             mat.name = key
             self.materials[key] = mat
-        self.geo = CoreGeometry(
-            design.shape,
-            design.channels,
-            design.L_active,
-            design.fuel.coating_thickness,
-            design.channels.border_width,
-        )
+        self.geo = CoreGeometry.from_design(design)
         self.R_core = design.R_core_equivalent
         self.R_out = self.R_core + design.radial_reflector.thickness
         self.z_bot = -design.axial_reflector.thickness_inlet

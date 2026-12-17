@@ -23,10 +23,12 @@ import numpy.typing as npt
 
 from reactorcore.errors import ModelWarning, Severity, WarningCode
 from reactorcore.model.design import CoreDesign
+from reactorcore.model.flooding import Flooding
 from reactorcore.model.settings import SolverSettings
 from reactorcore.neutronics.diffusion import BoundaryConditions
 from reactorcore.neutronics.eigen import EigenSolution, EigenSolver
 from reactorcore.neutronics.layout import CoreNeutronicsLayout
+from reactorcore.neutronics.regions import XSRegions
 from reactorcore.neutronics.xs import GroupXS
 from reactorcore.neutronics.xslib import XSLibrary
 
@@ -133,6 +135,11 @@ class CoreNeutronics:
     axial_D_factor : float
         Multiplier on the axial diffusion coefficient in channelled cells (an axial streaming
         correction). Default 1 = isotropic.
+    flooding : Flooding, optional
+        Water in and around the core. Default: none.
+    rod_diameter : float, optional
+        Self-shield the smeared rod absorber as solid rods of this diameter [m]
+        (:meth:`GroupXS.self_shielded`). Default: none, the rods' absorption is fully smeared.
     """
 
     def __init__(
@@ -141,11 +148,14 @@ class CoreNeutronics:
         library: XSLibrary,
         settings: SolverSettings | None = None,
         axial_D_factor: float = 1.0,
+        flooding: Flooding | None = None,
+        rod_diameter: float | None = None,
     ) -> None:
         self.design = design
         self.library = library
         self.settings = settings or SolverSettings()
-        self.layout = CoreNeutronicsLayout.from_design(design, self.settings)
+        self.layout = CoreNeutronicsLayout.from_design(design, self.settings, flooding)
+        self.rod_diameter = rod_diameter
         self.axial_D_factor = axial_D_factor
         self.bc = BoundaryConditions(
             r_min="reflective", r_max="vacuum", z_min="vacuum", z_max="vacuum"
@@ -198,7 +208,10 @@ class CoreNeutronics:
     ) -> tuple[GroupXS, list[ModelWarning]]:
         table = self.library.table_for(material, region)
         enrichment = self.layout.fuel_enrichment if table.enrichments is not None else None
-        return table.at(T, enrichment)
+        xs, warnings = table.at(T, enrichment)
+        if region == XSRegions.RODS and self.rod_diameter is not None:
+            xs = xs.self_shielded(self.rod_diameter)
+        return xs, warnings
 
     def _D_factors(self) -> tuple[FloatArray, FloatArray]:
         shape = self.layout.mesh.shape

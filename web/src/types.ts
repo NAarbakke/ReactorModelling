@@ -73,6 +73,7 @@ export interface Geometry {
     theta_deg: number;
   } | null;
   rods: { count: number; ring_radius: number; radius: number; insertion_depth: number } | null;
+  shaft: { radius: number; material: string } | null;
   th_ring_edges: number[];
   zones: Zone[];
 }
@@ -203,6 +204,34 @@ export interface WorthCurve {
   theta_critical_deg: Num;
   shutdown_margin_pcm: Num;
   excess_reactivity_pcm: Num;
+}
+
+export interface Flood {
+  water_fraction: number;
+  submerged: boolean;
+  required_margin_pcm: number;
+  can_be_held: boolean;
+  states: {
+    name: string;
+    k_dry: number;
+    k_flooded: number;
+    k_worst: number;
+    worst_fraction: number;
+    water_worth_pcm: number;
+    shutdown_margin_pcm: number;
+    verdict: "held" | "thin margin" | "critical";
+  }[];
+  drums: {
+    theta_deg: number[];
+    k_dry: Num[];
+    k_flooded: Num[];
+    k_flooded_rods_in: Num[];
+    theta_critical_dry_deg: Num;
+    theta_critical_flooded_deg: Num;
+  };
+  rods: { depth: number[]; k_drums_in: Num[]; k_drums_out: Num[] };
+  water: { fraction: number[]; k: Record<string, Num[]> };
+  warnings: string[];
 }
 
 export interface JobStatus {
