@@ -154,7 +154,11 @@ class LogPolynomialFit:
 @cache
 def air_transport_fits() -> tuple[LogPolynomialFit, LogPolynomialFit]:
     """(viscosity [Pa·s], conductivity [W/(m·K)]) fits for dry air, from the bundled data file."""
-    text = resources.files("reactorcore.data.gas").joinpath("air_transport.toml").read_text()
+    text = (
+        resources.files("reactorcore.data.gas")
+        .joinpath("air_transport.toml")
+        .read_text(encoding="utf-8")
+    )
     data = tomllib.loads(text)
 
     def build(key: str) -> LogPolynomialFit:

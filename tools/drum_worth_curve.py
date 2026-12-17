@@ -97,7 +97,7 @@ def main(argv: list[str] | None = None) -> int:
         header="drum blend weight curve: paste into the scenario's [design.drums]",
     )
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(text)
+    args.out.write_text(text, encoding="utf-8")
     print(f"\n{text}\nwritten to {args.out}")
     return 0
 

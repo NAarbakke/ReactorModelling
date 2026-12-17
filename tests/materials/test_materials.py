@@ -81,7 +81,7 @@ def test_fuel_card_has_all_required_fields() -> None:
 def test_card_round_trip_through_toml(tmp_path: Path) -> None:
     card = MaterialLibrary().get("un")
     path = tmp_path / "un.toml"
-    path.write_text(dumps(card.to_dict()))
+    path.write_text(dumps(card.to_dict()), encoding="utf-8")
     assert MaterialLibrary.read_card(path) == card
 
 
@@ -171,14 +171,14 @@ def test_missing_material_lists_available() -> None:
 
 def test_search_path_order(tmp_path: Path) -> None:
     override = _minimal_card(cid="beo", name="BeO override")
-    (tmp_path / "beo.toml").write_text(dumps(override))
+    (tmp_path / "beo.toml").write_text(dumps(override), encoding="utf-8")
     lib = MaterialLibrary([tmp_path, MaterialLibrary.bundled_dir()])
     assert lib.get("beo").name == "BeO override"
     assert lib.get("un").category == "fuel"
 
 
 def test_malformed_card_file_reports_path(tmp_path: Path) -> None:
-    (tmp_path / "bad.toml").write_text("id = \n")
+    (tmp_path / "bad.toml").write_text("id = \n", encoding="utf-8")
     with pytest.raises(InputError, match=r"bad\.toml"):
         MaterialLibrary([tmp_path]).get("bad")
 
@@ -236,7 +236,7 @@ def test_dispersion_card_resolved_by_loader(tmp_path: Path) -> None:
         },
     }
     for c in (matrix, particle, fuel):
-        (tmp_path / f"{c['id']}.toml").write_text(dumps(c))
+        (tmp_path / f"{c['id']}.toml").write_text(dumps(c), encoding="utf-8")
     card = MaterialLibrary([tmp_path]).get("disp")
     T = 800.0
     k_m = 15.0  # matrix k at 800 K (linear 10 -> 20 over 300-1300 K)

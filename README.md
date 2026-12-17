@@ -34,6 +34,15 @@ python3 -m venv .venv
 .venv/bin/pip install -e ".[dev]"
 ```
 
+On Windows the virtual environment keeps its programs in `.venv\Scripts` instead of `.venv/bin`
+(PowerShell; use the same substitution in the commands below):
+
+```powershell
+py -m venv .venv
+.venv\Scripts\python -m pip install -e ".[dev]"
+.venv\Scripts\activate            # puts reactorcore, pytest, ruff and mypy on PATH
+```
+
 Core dependencies are numpy, scipy and numba (a compiled kernel for the channel flow). Optional extras: `plot` (matplotlib, for the schematic)
 and `ref` (CoolProp, used only in tests). OpenMC is not on PyPI; it lives in a separate conda
 environment and is used only to generate cross sections and to verify the diffusion model:

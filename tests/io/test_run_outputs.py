@@ -63,7 +63,7 @@ def test_result_npz_carries_the_neutronics_fields(cli_outdir: Path, api_result: 
 
 
 def test_summary_reports_the_coupled_state(cli_outdir: Path, api_result: CoreResult) -> None:
-    text = (cli_outdir / "summary.txt").read_text()
+    text = (cli_outdir / "summary.txt").read_text(encoding="utf-8")
     assert api_result.coupled is not None
     assert f"drum angle {api_result.coupled.theta_deg:.2f} deg" in text
     assert "shutdown margin" in text
@@ -71,7 +71,7 @@ def test_summary_reports_the_coupled_state(cli_outdir: Path, api_result: CoreRes
 
 
 def test_margins_csv_matches_the_result(cli_outdir: Path, api_result: CoreResult) -> None:
-    with (cli_outdir / "margins.csv").open() as fh:
+    with (cli_outdir / "margins.csv").open(encoding="utf-8") as fh:
         rows = {r["name"]: r for r in csv.DictReader(fh)}
     assert set(rows) == set(api_result.margins)
     for name, m in api_result.margins.items():
@@ -82,7 +82,7 @@ def test_margins_csv_matches_the_result(cli_outdir: Path, api_result: CoreResult
 def test_profiles_csv_has_one_row_per_channel_and_node(
     cli_outdir: Path, api_result: CoreResult
 ) -> None:
-    with (cli_outdir / "profiles.csv").open() as fh:
+    with (cli_outdir / "profiles.csv").open(encoding="utf-8") as fh:
         rows = list(csv.DictReader(fh))
     prof = api_result.profiles
     assert len(rows) == len(prof.labels) * prof.z.size
@@ -92,7 +92,7 @@ def test_profiles_csv_has_one_row_per_channel_and_node(
 def test_summary_names_feasibility_and_binding_limit(
     cli_outdir: Path, api_result: CoreResult
 ) -> None:
-    text = (cli_outdir / "summary.txt").read_text()
+    text = (cli_outdir / "summary.txt").read_text(encoding="utf-8")
     assert ("FEASIBLE" in text) or ("INFEASIBLE" in text)
     assert f"binding: {api_result.binding}" in text
 
@@ -110,7 +110,7 @@ def test_writer_handles_a_result_without_a_solution(
         reference_scenario, inlet=dataclasses.replace(reference_scenario.inlet, mdot=0.0)
     )
     ResultWriter().write(CoreModel(scn).evaluate(), tmp_path, scn)
-    assert "no coolant flow" in (tmp_path / "summary.txt").read_text()
+    assert "no coolant flow" in (tmp_path / "summary.txt").read_text(encoding="utf-8")
 
 
 def test_outputs_carry_the_mission_burnup(cli_outdir: Path, api_result: CoreResult) -> None:
@@ -120,5 +120,5 @@ def test_outputs_carry_the_mission_burnup(cli_outdir: Path, api_result: CoreResu
         assert np.allclose(z["neutronics.burnup.delta_rho_pcm"], burnup.delta_rho_pcm)
         assert float(z["neutronics.burnup.allowance_pcm"]) == pytest.approx(burnup.allowance_pcm)
         assert "neutronics.burnup" not in z.files
-    summary = (cli_outdir / "summary.txt").read_text()
+    summary = (cli_outdir / "summary.txt").read_text(encoding="utf-8")
     assert "Mission burnup" in summary and "xenon" in summary

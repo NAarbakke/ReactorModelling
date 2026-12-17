@@ -42,7 +42,7 @@ def test_bundled_card_is_what_the_tool_generates(card_id: str) -> None:
     """Cards are not edited by hand: regenerating reproduces the committed file's content."""
     tool = _build_tool()
     built = getattr(tool, f"{card_id}_card")()
-    on_disk = tomllib.loads((tool.CARD_DIR / f"{card_id}.toml").read_text())
+    on_disk = tomllib.loads((tool.CARD_DIR / f"{card_id}.toml").read_text(encoding="utf-8"))
     assert tomllib.loads(tomllib_dumps(built)) == on_disk
 
 

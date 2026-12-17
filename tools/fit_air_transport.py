@@ -53,7 +53,7 @@ def main() -> None:
             "",
         ]
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text("\n".join(lines))
+    OUT.write_text("\n".join(lines), encoding="utf-8")
     print(f"wrote {OUT}")
 
 

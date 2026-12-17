@@ -40,5 +40,7 @@ class XSLibraryWriter:
             entry["card_version"] = t.card_version
             meta["materials"][m] = entry
         header = f"Cross-section library '{library.id}'. Arrays in {stem.with_suffix('.npz').name}."
-        stem.with_suffix(".toml").write_text(TomlWriter().dumps(meta, header=header))
+        stem.with_suffix(".toml").write_text(
+            TomlWriter().dumps(meta, header=header), encoding="utf-8"
+        )
         return stem.with_suffix(".npz"), stem.with_suffix(".toml")

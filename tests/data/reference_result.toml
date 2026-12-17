@@ -28,5 +28,5 @@ leakage_fraction = 0.19008831899593262
 "margin.stress_fraction" = 0.8543885996789314
 "margin.mach_max" = 0.7606520378691788
 "margin.dp0_over_p0" = 0.22994957353362114
-"margin.excess_reactivity" = -0.19477398440874144
+"margin.excess_reactivity" = -0.15297232543705538
 "margin.shutdown_margin" = 6.577881008220887

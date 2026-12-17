@@ -27,7 +27,7 @@ def test_capability_mode_writes_p_max_and_the_result_there(
 ) -> None:
     code = cli_main(["run", str(scenario_path), "--mode", "capability", "-o", str(tmp_path)])
     assert code == 0
-    text = (tmp_path / "capability.txt").read_text()
+    text = (tmp_path / "capability.txt").read_text(encoding="utf-8")
     assert "P_max" in text
     data = np.load(tmp_path / "result.npz")
     assert bool(data["feasible"])
@@ -54,7 +54,7 @@ def test_sweep_mode_writes_the_grids(scenario_path: Path, tmp_path: Path) -> Non
     assert data["feasible"].shape == (2, 2)
     np.testing.assert_array_equal(data["x"], [8e6, 12e6])
     assert data["T_fuel_max"].shape == (2, 2)
-    with (tmp_path / "sweep.csv").open() as fh:
+    with (tmp_path / "sweep.csv").open(encoding="utf-8") as fh:
         rows = list(csv.DictReader(fh))
     assert len(rows) == 4
     assert {"demand.P", "inlet.mdot", "feasible", "binding", "T_fuel_max"} <= set(rows[0])
@@ -80,7 +80,7 @@ def test_size_mode_writes_the_sized_design(scenario_path: Path, tmp_path: Path) 
     assert code == 0
     sized = ScenarioFile.load(tmp_path / "scenario.toml")
     assert 0.12 <= sized.design.radial_reflector.thickness <= 0.2
-    assert "radial_reflector.thickness" in (tmp_path / "size.txt").read_text()
+    assert "radial_reflector.thickness" in (tmp_path / "size.txt").read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize(
