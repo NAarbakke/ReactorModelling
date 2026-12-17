@@ -42,7 +42,9 @@ def main(argv: list[str] | None = None) -> None:
     from reactorcore.montecarlo.micro import MicroXSGenerator
 
     chain = tomllib.loads(
-        (ROOT / "src/reactorcore/data/depletion/short_chain_endfb80.toml").read_text()
+        (ROOT / "src/reactorcore/data/depletion/short_chain_endfb80.toml").read_text(
+            encoding="utf-8"
+        )
     )
     design = ScenarioFile.load(ScenarioFile.reference_path()).design
     run = RunSettings(args.particles, args.batches, args.inactive, threads=args.threads)

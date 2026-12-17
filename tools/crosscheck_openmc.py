@@ -160,7 +160,7 @@ def main(argv: list[str] | None = None) -> int:
     meta = dict(library.metadata)
     meta["group_edges_eV"] = list(library.group_edges_eV)
     report = CrossCheckReport(points, args, meta, scenario.name)
-    args.report.write_text(report.markdown(worth))
+    args.report.write_text(report.markdown(worth), encoding="utf-8")
     report.figure(args.figure)
     print(f"wrote {args.report} and {args.figure}")
     return 0

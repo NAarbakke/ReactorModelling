@@ -37,7 +37,7 @@ XML = """<depletion_chain>
 @pytest.fixture
 def builder(tmp_path: Path) -> ShortChainBuilder:
     path = tmp_path / "chain.xml"
-    path.write_text(XML)
+    path.write_text(XML, encoding="utf-8")
     return ShortChainBuilder.from_xml(path, tracked=["F", "B", "C"], short_s=1800.0)
 
 

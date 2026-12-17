@@ -69,7 +69,8 @@ def main(argv: list[str] | None = None) -> None:
     }
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(
-        TomlWriter().dumps(data, header="Short depletion chain for missions <= 48 h")
+        TomlWriter().dumps(data, header="Short depletion chain for missions <= 48 h"),
+        encoding="utf-8",
     )
     print(f"wrote {args.out}")
 

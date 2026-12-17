@@ -214,7 +214,7 @@ class XSLibrary:
         toml_path, npz_path = stem.with_suffix(".toml"), stem.with_suffix(".npz")
         if not toml_path.exists() or not npz_path.exists():
             raise XSLibraryError(f"cross-section library files not found: {toml_path} / {npz_path}")
-        meta = tomllib.loads(toml_path.read_text())
+        meta = tomllib.loads(toml_path.read_text(encoding="utf-8"))
         with np.load(npz_path) as arrays:
             tables = {
                 m: MaterialXSTable(

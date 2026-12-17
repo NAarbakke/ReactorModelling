@@ -60,7 +60,7 @@ def placeholder(units: str, value: float, why: str) -> dict[str, Any]:
 
 def load_old(card_id: str) -> dict[str, Any]:
     path = CARD_DIR / f"{card_id}.toml"
-    return tomllib.loads(path.read_text()) if path.exists() else {}
+    return tomllib.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
 
 
 UNH = "Miller et al., Uranium Mononitride (UN) Handbook, LA-UR-24-29668 (2024)"
@@ -319,7 +319,7 @@ def main() -> None:
     for build in (un_card, uo2_card, sic_card, beo_card, b4c_card):
         card = build()
         path = CARD_DIR / f"{card['id']}.toml"
-        path.write_text(writer.dumps(card, header=header))
+        path.write_text(writer.dumps(card, header=header), encoding="utf-8")
         print(f"wrote {path}")
 
 

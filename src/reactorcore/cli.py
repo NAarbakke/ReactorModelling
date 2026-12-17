@@ -154,7 +154,7 @@ class CommandLine:
             "P [MW]  feasible",
             *(f"{P / 1e6:10.4f}  {ok}" for P, ok in cap.history),
         ]
-        (Path(args.outdir) / "capability.txt").write_text("\n".join(lines) + "\n")
+        (Path(args.outdir) / "capability.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
         self.out.write(lines[0] + "\n")
         return self.EXIT_OK if cap.P_max > 0.0 else self.EXIT_INFEASIBLE
 
@@ -184,7 +184,7 @@ class CommandLine:
         arrays = {"x": np.array(x.values), "y": np.array(y.values), "feasible": result.feasible}
         arrays |= result.outputs
         np.savez(out / "sweep.npz", **arrays)  # type: ignore[arg-type]
-        with (out / "sweep.csv").open("w", newline="") as fh:
+        with (out / "sweep.csv").open("w", newline="", encoding="utf-8") as fh:
             writer = csv.writer(fh)
             writer.writerow([x.path, y.path, "feasible", "binding", *result.outputs])
             for iy, yv in enumerate(y.values):
@@ -239,7 +239,7 @@ class CommandLine:
             *(f"{k} = {v:.6g}" for k, v in out.variables.items()),
             f"{len(out.samples)} designs evaluated",
         ]
-        (outdir / "size.txt").write_text("\n".join(lines) + "\n")
+        (outdir / "size.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
         self.out.write("; ".join(lines[:3]) + "\n")
         return self.EXIT_OK if out.feasible else self.EXIT_INFEASIBLE
 

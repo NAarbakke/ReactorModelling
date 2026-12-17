@@ -177,7 +177,7 @@ def main(argv: list[str] | None = None) -> None:
             | {n: 1e3 * burn.inventory_kg[n] for n in NUCLIDES[1:]},
         },
     }
-    (args.workdir / "comparison.json").write_text(json.dumps(out, indent=2))
+    (args.workdir / "comparison.json").write_text(json.dumps(out, indent=2), encoding="utf-8")
     print(f"wrote {args.workdir / 'comparison.json'}")
 
 

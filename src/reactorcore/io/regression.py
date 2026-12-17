@@ -90,9 +90,11 @@ class RegressionRecord:
 
     def save(self, path: str | Path) -> None:
         doc = {"library": self.library, "note": self.note, "values": dict(self.values)}
-        Path(path).write_text(TomlWriter().dumps(doc, header="regression record (generated)"))
+        Path(path).write_text(
+            TomlWriter().dumps(doc, header="regression record (generated)"), encoding="utf-8"
+        )
 
     @classmethod
     def load(cls, path: str | Path) -> RegressionRecord:
-        d = tomllib.loads(Path(path).read_text())
+        d = tomllib.loads(Path(path).read_text(encoding="utf-8"))
         return cls(dict(d["values"]), str(d["library"]), str(d.get("note", "")))

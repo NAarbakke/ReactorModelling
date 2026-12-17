@@ -24,7 +24,7 @@ def test_serve_builds_the_app_and_binds_to_localhost(
     monkeypatch.setattr(uvicorn, "run", fake_run)
     dist = tmp_path / "dist"
     (dist / "assets").mkdir(parents=True)
-    (dist / "index.html").write_text("<!doctype html><title>t</title>")
+    (dist / "index.html").write_text("<!doctype html><title>t</title>", encoding="utf-8")
     out = io.StringIO()
     code = CommandLine(out=out).run(
         ["serve", "--port", "9123", "--static", str(dist), "--no-browser", "--no-warmup"]

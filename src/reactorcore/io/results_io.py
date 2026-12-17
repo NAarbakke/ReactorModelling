@@ -189,7 +189,7 @@ class ResultWriter:
 
     @staticmethod
     def write_margins(result: CoreResult, path: Path) -> Path:
-        path.write_text(ResultWriter.margins_csv(result), newline="")
+        path.write_text(ResultWriter.margins_csv(result), newline="", encoding="utf-8")
         return path
 
     @staticmethod
@@ -228,7 +228,7 @@ class ResultWriter:
 
     @staticmethod
     def write_profiles(result: CoreResult, path: Path) -> Path:
-        path.write_text(ResultWriter.profiles_csv(result), newline="")
+        path.write_text(ResultWriter.profiles_csv(result), newline="", encoding="utf-8")
         return path
 
     @staticmethod
@@ -246,7 +246,7 @@ class ResultWriter:
             return fh.getvalue()
 
     def write_summary(self, result: CoreResult, path: Path) -> Path:
-        path.write_text(SummaryText(result).render())
+        path.write_text(SummaryText(result).render(), encoding="utf-8")
         return path
 
 

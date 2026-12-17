@@ -2,10 +2,11 @@
 //   PLAYWRIGHT_BROWSERS_PATH=web/.playwright node web/scripts/smoke.mjs [url]
 // Screenshots go to web/screenshots/; console errors are printed and fail the run.
 import { mkdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 
 const url = process.argv[2] ?? "http://127.0.0.1:8765/";
-const out = new URL("../screenshots/", import.meta.url).pathname;
+const out = fileURLToPath(new URL("../screenshots/", import.meta.url));
 mkdirSync(out, { recursive: true });
 
 const browser = await chromium.launch();

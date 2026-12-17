@@ -57,7 +57,9 @@ def test_scenario_round_trip_file(reference_scenario: Scenario, tmp_path: Path) 
     again = ScenarioFile.load(path)
     assert again == reference_scenario
     ScenarioFile.save(again, tmp_path / "s2.toml")
-    assert (tmp_path / "s2.toml").read_text() == path.read_text().split("\n", 2)[2]
+    assert (tmp_path / "s2.toml").read_text(encoding="utf-8") == path.read_text(
+        encoding="utf-8"
+    ).split("\n", 2)[2]
 
 
 def test_scenario_round_trip_non_default_shapes(reference_scenario: Scenario) -> None:
@@ -204,7 +206,7 @@ def test_cli_validate(capsys: pytest.CaptureFixture[str], tmp_path: Path) -> Non
     out = capsys.readouterr().out
     assert "OK" in out and "PLACEHOLDER" in out
     bad = tmp_path / "bad.toml"
-    bad.write_text(dumps(_set(_ref_dict(), "design.channels.pitch", 0.0031)))
+    bad.write_text(dumps(_set(_ref_dict(), "design.channels.pitch", 0.0031)), encoding="utf-8")
     assert cli_main(["validate", str(bad)]) == 2
     assert "web thickness" in capsys.readouterr().err
 
@@ -215,7 +217,7 @@ FORBIDDEN = ("reactorcore.io", "reactorcore.viz", "reactorcore.cli")
 
 
 def _imports(path: Path) -> set[str]:
-    tree = ast.parse(path.read_text())
+    tree = ast.parse(path.read_text(encoding="utf-8"))
     names: set[str] = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
@@ -242,7 +244,7 @@ def test_no_print_in_library() -> None:
         for f in SRC.rglob("*.py")
         if any(
             isinstance(n, ast.Call) and getattr(n.func, "id", None) == "print"
-            for n in ast.walk(ast.parse(f.read_text()))
+            for n in ast.walk(ast.parse(f.read_text(encoding="utf-8")))
         )
     ]
     assert offenders == []
